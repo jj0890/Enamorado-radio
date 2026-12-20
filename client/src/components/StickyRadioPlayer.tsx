@@ -60,10 +60,15 @@ export default function StickyRadioPlayer() {
     } else {
       try {
         console.log('🎵 StickyPlayer attempting to play audio...');
-        await actions.play(STREAM_URL, {
-          title: nowPlaying.title,
-          isLive: nowPlaying.subtitle.includes('LIVE'),
-        });
+        if (isPlayingEpisode && state.src) {
+          // Resume the paused episode at its current position; going live is a separate action
+          await actions.play(state.src);
+        } else {
+          await actions.play(STREAM_URL, {
+            title: nowPlaying.title,
+            isLive: nowPlaying.subtitle.includes('LIVE'),
+          });
+        }
         console.log('✅ StickyPlayer audio playing successfully');
       } catch (error) {
         console.error('❌ StickyPlayer audio play failed:', error);

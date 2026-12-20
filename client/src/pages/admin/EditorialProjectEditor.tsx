@@ -40,6 +40,7 @@ interface EditorialProject {
   description: string;
   content?: string;
   assignedTo?: string;
+  author?: string;
   coAuthors?: string[];
   dueDate?: string;
   scheduledAt?: string;
@@ -1175,7 +1176,7 @@ export default function EditorialProjectEditor() {
           />
           <Button size="sm" variant="outline" onClick={() => statusMutation.mutate("in-progress")} disabled={busy}
             className="font-mono text-xs h-7 px-3 border-orange-200 text-orange-600">Back to Draft</Button>
-          <Button size="sm" onClick={() => { saveMutation.mutate(formData); statusMutation.mutate("ready"); }} disabled={busy}
+          <Button size="sm" onClick={() => { saveMutation.mutateAsync(formData).then(() => statusMutation.mutate("ready")).catch(() => {}); }} disabled={busy}
             className="font-mono text-xs bg-green-600 hover:bg-green-700 h-7 px-3">
             <CheckCheck className="w-3 h-3 mr-1.5" />Copy Edit Done
           </Button>

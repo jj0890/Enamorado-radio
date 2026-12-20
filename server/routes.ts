@@ -1016,9 +1016,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         let retryable = true;
 
         switch (uploadResult.errorType) {
-          case 'sftp_connection':
-            userMessage = 'Could not connect to AzuraCast server. Please check server status and try again.';
-            break;
           case 'sftp_auth':
             userMessage = 'Authentication failed. Please verify SFTP credentials in settings.';
             retryable = false; // Don't retry auth failures
@@ -1029,9 +1026,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
           case 'rescan':
             userMessage = 'File uploaded but library rescan failed. The episode may appear in AzuraCast after the next automatic scan.';
             retryable = false; // File is already uploaded
-            break;
-          case 'network':
-            userMessage = 'Network error occurred. Please check your connection and try again.';
             break;
           default:
             userMessage = uploadResult.error || 'Unknown upload error';

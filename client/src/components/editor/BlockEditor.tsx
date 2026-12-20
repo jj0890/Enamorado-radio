@@ -1,16 +1,15 @@
 import { useEffect, useRef } from "react";
 import { useCreateBlockNote } from "@blocknote/react";
-import { BlockNoteView } from "@blocknote/shadcn";
-import type { Block } from "@blocknote/core";
+import { BlockNoteView } from "@blocknote/mantine";
 import "@blocknote/core/fonts/inter.css";
-import "@blocknote/shadcn/style.css";
+import "@blocknote/mantine/style.css";
 
 interface BlockEditorProps {
-  /** JSON string of BlockNote Block[] array, or legacy HTML string */
+  /** Stored article body. HTML is canonical; legacy BlockNote JSON is converted on load. */
   content: string;
-  onChange: (json: string) => void;
+  /** Called with HTML whenever the author edits. Never called just from loading. */
+  onChange: (html: string) => void;
   placeholder?: string;
-  /** Optional project ID used for image uploads */
   projectId?: number | null;
 }
 
@@ -29,54 +28,71 @@ async function uploadFile(file: File): Promise<string> {
   return url;
 }
 
-function parseContent(raw: string): Block[] | undefined {
-  if (!raw || raw.trim() === "") return undefined;
-  try {
-    const parsed = JSON.parse(raw);
-    // BlockNote content is an array of blocks
-    if (Array.isArray(parsed)) return parsed as Block[];
-  } catch {
-    // Legacy HTML — can't convert automatically, start fresh
+type Parsed =
+  | { kind: "empty" }
+  | { kind: "html"; html: string }
+  | { kind: "blocks"; blocks: unknown[] }
+  | { kind: "invalid" };
+
+function classify(raw: string): Parsed {
+  const text = (raw ?? "").trim();
+  if (!text) return { kind: "empty" };
+  if (text.startsWith("[") || text.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed)) return { kind: "blocks", blocks: parsed };
+    } catch {
+      // Looks like JSON but isn't valid: refuse to load rather than overwrite it
+    }
+    return { kind: "invalid" };
   }
-  return undefined;
+  return { kind: "html", html: text };
 }
 
-export function BlockEditor({ content, onChange, placeholder, projectId }: BlockEditorProps) {
-  const initialContent = useRef(parseContent(content));
+export function BlockEditor({ content, onChange, placeholder }: BlockEditorProps) {
+  const parsed = useRef(classify(content)).current;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const ready = useRef(parsed.kind === "empty");
 
   const editor = useCreateBlockNote({
-    initialContent: initialContent.current,
     uploadFile,
-    placeholders: {
-      default: placeholder ?? "Write something… or type / for blocks",
-    },
+    placeholders: { default: placeholder ?? "Write something… or type / for blocks" },
   });
 
-  // Sync outward on every change
+  // Load existing content once, without emitting a change
   useEffect(() => {
-    if (!editor) return;
-    const unsubscribe = editor.onEditorContentChange(() => {
-      const blocks = editor.document;
-      onChange(JSON.stringify(blocks));
+    if (parsed.kind === "empty" || parsed.kind === "invalid") return;
+    const blocks =
+      parsed.kind === "blocks"
+        ? (parsed.blocks as any[])
+        : editor.tryParseHTMLToBlocks(parsed.html);
+    if (blocks.length) editor.replaceBlocks(editor.document, blocks as any);
+    // BlockNote fires onChange from replaceBlocks; let that pass before listening
+    const t = setTimeout(() => { ready.current = true; }, 0);
+    return () => clearTimeout(t);
+  }, [editor, parsed]);
+
+  useEffect(() => {
+    if (parsed.kind === "invalid") return;
+    return editor.onChange(() => {
+      if (!ready.current) return;
+      onChangeRef.current(editor.blocksToHTMLLossy(editor.document));
     });
-    return unsubscribe;
-  }, [editor, onChange]);
+  }, [editor, parsed]);
+
+  if (parsed.kind === "invalid") {
+    return (
+      <div className="border border-red-300 bg-red-50 rounded-md p-4 font-mono text-xs text-red-700">
+        This article's saved body could not be read, so the editor is disabled to avoid
+        overwriting it. Restore an earlier revision or fix the content in the database.
+      </div>
+    );
+  }
 
   return (
-    <div
-      className="min-h-[480px] rounded-md overflow-hidden"
-      style={{
-        // Override BlockNote defaults to match site's dark/editorial aesthetic
-        "--bn-colors-editor-background": "transparent",
-        "--bn-colors-editor-text": "inherit",
-        "--bn-font-family": "'EB Garamond', 'Georgia', serif",
-      } as React.CSSProperties}
-    >
-      <BlockNoteView
-        editor={editor}
-        theme="light"
-        className="blocknote-editorial"
-      />
+    <div className="min-h-[480px] rounded-md overflow-hidden">
+      <BlockNoteView editor={editor} theme="light" className="blocknote-editorial" />
     </div>
   );
 }

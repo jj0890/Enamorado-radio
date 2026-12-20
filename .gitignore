@@ -6,7 +6,7 @@ vite.config.ts.*
 *.tar.gz
 
 # Sensitive data files - DO NOT COMMIT TO PUBLIC REPOS
-data/
+/data/
 *.json
 admins.json
 residents.json
