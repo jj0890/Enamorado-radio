@@ -82,3 +82,5 @@ public/artwork/
 # Sensitive runtime files
 cookies.txt
 .local/
+admins_temp.json
+*admins*.json

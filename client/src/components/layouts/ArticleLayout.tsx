@@ -1,4 +1,5 @@
 import Navigation from "@/components/Navigation";
+import { renderableHtml } from "@shared/sanitizeHtml";
 import { Share2, ArrowLeft, ExternalLink } from "lucide-react";
 import { Link } from "wouter";
 import YouTubeEmbed from "@/components/youtube-embed";
@@ -289,7 +290,7 @@ export default function ArticleLayout({
           <div
             className="prose mt-8"
             style={{ maxWidth: "none" }}
-            dangerouslySetInnerHTML={{ __html: content.body }}
+            dangerouslySetInnerHTML={{ __html: renderableHtml(content.body) }}
           />
         )}
 

@@ -1,3 +1,4 @@
+import { sameMediaSource } from "./mediaSource";
 type Meta = { 
   title?: string; 
   artist?: string; 
@@ -56,7 +57,9 @@ class AudioController {
       console.log('🎵 Audio metadata updated:', this.currentMeta);
     }
     
-    if (this.audio.src !== src) {
+    // audio.src is always absolute; callers may pass relative URLs. Reassigning the
+    // same source would restart the stream, so compare resolved URLs.
+    if (!sameMediaSource(this.audio.src, src, window.location.href)) {
       this.audio.src = src;
       console.log('🎵 Audio source set to:', src);
     }

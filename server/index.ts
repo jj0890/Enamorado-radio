@@ -28,6 +28,7 @@ import fetch from 'node-fetch';
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { startScheduler } from "./cron/scheduler";
+import { streamProxyHandler } from "./streamProxy";
 import { validateAdminCredentials } from "./adminAuth";
 
 const logger = pino();
@@ -289,32 +290,8 @@ app.post('/api/rescan', async (_req, res) => {
   }
 });
 
-// Stream proxy endpoint (HTTPS-safe)
-app.get('/stream.mp3', async (_req, res) => {
-  try {
-    const streamUrl = process.env.AZ_STREAM_URL || 'http://24.199.109.18/radio/8000/radio.mp3';
-    
-    // Proxy the stream
-    const response = await fetch(streamUrl);
-    
-    if (!response.ok) {
-      throw new Error(`Stream unavailable: ${response.status}`);
-    }
-    
-    // Set appropriate headers for audio streaming
-    res.setHeader('Content-Type', 'audio/mpeg');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    
-    // Pipe the stream
-    // @ts-ignore
-    response.body?.pipe(res);
-    
-  } catch (err) {
-    logger.error({ err }, 'Stream proxy failed');
-    res.status(500).json({ error: 'Stream unavailable' });
-  }
-});
+// Stream proxy endpoint (HTTPS-safe) — the only /stream.mp3 handler
+app.get('/stream.mp3', streamProxyHandler());
 
 // Initialize admin authentication system
 validateAdminCredentials();
@@ -345,5 +322,8 @@ validateAdminCredentials();
   server.listen(port, "0.0.0.0", () => {
     log(`serving on port ${port}`);
     startScheduler();
+    if (process.env.NODE_ENV === 'production' && !(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY)) {
+      console.warn('[storage] R2 is not configured: editorial media uploads are disabled in production');
+    }
   });
 })();

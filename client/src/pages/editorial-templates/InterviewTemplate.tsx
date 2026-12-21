@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRoute, Link } from "wouter";
 import Navigation from "@/components/Navigation";
 import { ArrowLeft, ExternalLink, Share2, Music } from "lucide-react";
-import DOMPurify from "isomorphic-dompurify";
+import { renderableHtml } from "@shared/sanitizeHtml";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -285,19 +285,7 @@ export default function InterviewTemplate() {
     (!content.externalType || LINK_PLATFORMS.has(content.externalType));
 
   // Sanitize body HTML
-  const safeHtml = content.content
-    ? DOMPurify.sanitize(content.content, {
-        ALLOWED_TAGS: [
-          "p", "br", "strong", "em", "b", "i", "u", "s",
-          "h1", "h2", "h3", "h4", "h5", "h6",
-          "ul", "ol", "li",
-          "blockquote", "hr",
-          "a", "span", "div",
-          "img",
-        ],
-        ALLOWED_ATTR: ["href", "target", "rel", "src", "alt", "class", "style"],
-      })
-    : "";
+  const safeHtml = renderableHtml(content.content);
 
   const images = content.images?.filter(Boolean) ?? [];
   const backHref = isSpotlight ? "/spotlight" : "/editorial";

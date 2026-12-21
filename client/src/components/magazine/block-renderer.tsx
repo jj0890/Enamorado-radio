@@ -1,16 +1,8 @@
 import type { EditorialSection, TextBlock, ImageBlock, ImageRowBlock, PullQuoteBlock, CalloutBlock, EmbedBlock, QABlock, TemplateType } from "@shared/schema";
+import { sanitizeArticleHtml } from "@shared/sanitizeHtml";
 
-/**
- * Minimal HTML sanitizer — strips <script> tags and inline event handlers.
- * Install the `dompurify` package and replace this with sanitize()
- * when deploying to production.
- */
-function sanitize(html: string): string {
-  return html
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    .replace(/\bon\w+\s*=\s*["'][^"']*["']/gi, '')
-    .replace(/javascript:/gi, '');
-}
+// Shared editorial HTML policy (shared/sanitizeHtml.ts)
+const sanitize = sanitizeArticleHtml;
 
 interface BlockRendererProps {
   sections: EditorialSection[];

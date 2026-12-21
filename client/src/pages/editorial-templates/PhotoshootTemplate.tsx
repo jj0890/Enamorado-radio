@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRoute, Link } from "wouter";
 import Navigation from "@/components/Navigation";
+import { renderableHtml } from "@shared/sanitizeHtml";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Calendar, User, Share2, Heart, Bookmark, ExternalLink } from "lucide-react";
@@ -106,7 +107,7 @@ export default function PhotoshootTemplate() {
         {content.content && (
           <div className="px-6 md:px-12 py-16">
             <article className="max-w-3xl mx-auto">
-              <div className="prose prose-lg prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: content.content }} />
+              <div className="prose prose-lg prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: renderableHtml(content.content) }} />
             </article>
           </div>
         )}
@@ -251,7 +252,7 @@ export default function PhotoshootTemplate() {
                 <article className="max-w-3xl mx-auto">
                   <div
                     className="prose prose-lg prose-invert max-w-none"
-                    dangerouslySetInnerHTML={{ __html: content.content }}
+                    dangerouslySetInnerHTML={{ __html: renderableHtml(content.content) }}
                   />
                 </article>
               </div>
@@ -344,7 +345,7 @@ export default function PhotoshootTemplate() {
 
           {/* Article Content */}
           {content.content && (
-            <div className="mt-16 prose prose-lg dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: content.content }} />
+            <div className="mt-16 prose prose-lg dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: renderableHtml(content.content) }} />
           )}
 
           {/* Credits */}

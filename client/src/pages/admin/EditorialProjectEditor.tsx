@@ -28,6 +28,8 @@ import {
 import { diffWords } from "diff";
 import { useToast } from "@/hooks/use-toast";
 import { BlockEditor } from "@/components/editor/BlockEditor";
+import { prepareArticleHtml, renderableHtml } from "@shared/sanitizeHtml";
+import { isoToStationLocal, stationLocalToIso, formatStationTime } from "@shared/stationTime";
 
 type ProjectType = "photoshoot" | "interview" | "essay" | "community-spotlight";
 type WorkflowStatus = "planning" | "in-progress" | "copy-edit" | "ready" | "published" | "featured";
@@ -460,17 +462,17 @@ function SeoTab({ formData, onChange, onFetchFromUrl, isScraping, isAdmin }: Seo
         </CardHeader>
         <CardContent className="space-y-3">
           <div>
-            <Label className="font-mono text-xs">Scheduled publish</Label>
+            <Label className="font-mono text-xs">Scheduled publish (Central Time)</Label>
             <Input
               type="datetime-local"
-              value={formData.scheduledAt ? formData.scheduledAt.slice(0, 16) : ""}
-              onChange={e => onChange({ scheduledAt: e.target.value ? new Date(e.target.value).toISOString() : undefined })}
+              value={formData.scheduledAt ? isoToStationLocal(formData.scheduledAt) : ""}
+              onChange={e => onChange({ scheduledAt: e.target.value ? stationLocalToIso(e.target.value) : undefined })}
               className="font-mono text-sm mt-1"
             />
           </div>
           {formData.scheduledAt && (
             <p className="font-mono text-xs text-blue-600">
-              Scheduled for {new Date(formData.scheduledAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}
+              Scheduled for {formatStationTime(formData.scheduledAt)}
             </p>
           )}
         </CardContent>
@@ -668,10 +670,14 @@ function PreviewModal({ project, open, onClose }: {
           )}
 
           {/* Body */}
-          {project.content ? (
+          {project.content && !prepareArticleHtml(project.content).ok ? (
+            <div className="border border-red-300 bg-red-50 rounded-lg p-4 font-mono text-xs text-red-700">
+              This article's saved body is unreadable and cannot be previewed or published. Restore an earlier revision.
+            </div>
+          ) : project.content ? (
             <div
               className="prose prose-sm max-w-none text-gray-800"
-              dangerouslySetInnerHTML={{ __html: project.content }}
+              dangerouslySetInnerHTML={{ __html: renderableHtml(project.content) }}
             />
           ) : (
             <div className="border-2 border-dashed border-gray-100 rounded-lg p-10 text-center">

@@ -1,33 +1,25 @@
 import cron from "node-cron";
 import { db } from "../db";
-import { editorialProjects } from "@shared/schema";
-import { eq, and, lte, isNotNull } from "drizzle-orm";
-import { notifyScheduledPublish } from "../notifications/discord";
+import { publishDueProjects } from "../editorial/publishing";
+import { notifyDiscord, notifyScheduledPublish } from "../notifications/discord";
 
-// Runs every minute — checks for articles whose scheduledAt has passed
-// and whose status is still 'ready' (not yet published)
+// Every minute: publish articles that are 'ready' and whose scheduledAt has passed.
 export function startScheduler() {
   cron.schedule("* * * * *", async () => {
     try {
-      const due = await db
-        .select({ id: editorialProjects.id, title: editorialProjects.title })
-        .from(editorialProjects)
-        .where(
-          and(
-            eq(editorialProjects.status, "ready"),
-            isNotNull(editorialProjects.scheduledAt),
-            lte(editorialProjects.scheduledAt, new Date())
-          )
-        );
+      const { published, blocked } = await publishDueProjects(db);
 
-      for (const project of due) {
-        await db
-          .update(editorialProjects)
-          .set({ status: "published", publishedAt: new Date() })
-          .where(eq(editorialProjects.id, project.id));
-
+      for (const project of published) {
         await notifyScheduledPublish(project.title, project.id);
         console.log(`[scheduler] Published editorial #${project.id}: ${project.title}`);
+      }
+      for (const { project, reason } of blocked) {
+        console.warn(`[scheduler] Blocked editorial #${project.id}: ${reason}`);
+        await notifyDiscord({
+          title: "Scheduled publish blocked",
+          description: `**${project.title}** could not be published: ${reason}`,
+          color: "error",
+        });
       }
     } catch (err) {
       console.error("[scheduler] Error in publish job:", err);

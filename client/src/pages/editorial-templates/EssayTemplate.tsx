@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRoute, Link } from "wouter";
 import Navigation from "@/components/Navigation";
+import { renderableHtml } from "@shared/sanitizeHtml";
 import { ArrowLeft, ExternalLink, Share2 } from "lucide-react";
 
 interface EssayContent {
@@ -233,7 +234,9 @@ export default function EssayTemplate() {
                 margin: 3rem 0;
               }
             `}</style>
-            <div dangerouslySetInnerHTML={{ __html: content.content || `<p>${content.description || ""}</p>` }} />
+            {renderableHtml(content.content)
+              ? <div dangerouslySetInnerHTML={{ __html: renderableHtml(content.content) }} />
+              : <p>{content.description || ""}</p>}
           </div>
         )}
 

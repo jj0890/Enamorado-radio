@@ -735,23 +735,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const STREAM_PATH = '/radio/8000/radio.mp3';
   const NOWPLAYING_PATH = '/api/nowplaying/enamorado_radio';
 
-  // Proxy the MP3 stream (HTTPS-safe)
-  app.get('/stream.mp3', (req, res) => {
-    res.setHeader('Content-Type', 'audio/mpeg');
-    res.setHeader('Transfer-Encoding', 'chunked');
-    res.setHeader('Access-Control-Allow-Origin', '*');
-
-    const upstream = http.request(`${AZ_BASE}${STREAM_PATH}`, { method: 'GET' }, up => {
-      up.on('error', () => res.end());
-      up.pipe(res);
-    });
-
-    upstream.on('error', () => {
-      res.status(502).end('Stream error');
-    });
-
-    upstream.end();
-  });
+  // /stream.mp3 is registered once, in server/index.ts (see server/streamProxy.ts)
 
   // Proxy the nowplaying JSON (legacy - kept for compatibility)
   app.get('/nowplaying', async (req, res) => {
