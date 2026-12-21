@@ -387,13 +387,18 @@ export function registerMagazineRoutes(app: Express): void {
         .orderBy(magazineIssueContents.position);
 
       const contentIds = links.map((l) => l.contentId);
-      const articles =
+      const rows =
         contentIds.length > 0
           ? await db
               .select()
               .from(magazineContent)
               .where(sql`${magazineContent.id} = ANY(${contentIds})`)
           : [];
+      // Keep the issue's editorial order (the IN/ANY query returns rows in arbitrary order)
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const articles = links
+        .map((l) => byId.get(l.contentId))
+        .filter((r): r is NonNullable<typeof r> => Boolean(r));
 
       res.json({ ...issue, articles });
     } catch (err) {

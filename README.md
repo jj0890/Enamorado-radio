@@ -113,7 +113,7 @@ PostgreSQL (Neon serverless)
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/ScumbagJones/Portfolio.git
+   git clone https://github.com/jj0890/Enamorado-radio.git
    cd Portfolio
    ```
 
@@ -138,7 +138,7 @@ PostgreSQL (Neon serverless)
    npm run dev
    ```
 
-The app will be available at `http://localhost:5000`
+The app will be available at `http://localhost:5001` (port 5000 is taken by macOS AirPlay Receiver)
 
 ### Default Admin Account
 On first startup, a default admin account is created:

@@ -45,7 +45,7 @@ interface MagazineIssue {
   coverImageUrl?: string;
   publishedAt?: string;
   issueNumber?: number;
-  articles?: { id: number; title: string; contentType?: string; position?: number }[];
+  articles?: { id: number; title: string; slug?: string; contentType?: string; position?: number }[];
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -128,21 +128,26 @@ function IssueZone({ issue }: { issue: MagazineIssue }) {
                 </p>
                 <ol className="space-y-4">
                   {articles.map((a, i) => (
-                    <li key={a.id} className="flex items-baseline gap-5 group">
-                      <span
-                        className="font-mono text-xs text-ink-faint shrink-0 tabular-nums"
-                        style={{ minWidth: "1.5rem" }}
+                    <li key={a.id}>
+                      <Link
+                        href={`/entry/${a.slug || a.id}?from=editorials`}
+                        className="flex items-baseline gap-5 group"
                       >
-                        {String(i + 1).padStart(2, "0")}
-                      </span>
-                      <span className="font-display font-black uppercase text-foreground leading-tight group-hover:text-olive transition-colors" style={{ fontSize: "1.05rem" }}>
-                        {a.title}
-                      </span>
-                      {a.contentType && (
-                        <span className="font-mono text-xs uppercase tracking-widest text-ink-faint shrink-0 ml-auto">
-                          {a.contentType}
+                        <span
+                          className="font-mono text-xs text-ink-faint shrink-0 tabular-nums"
+                          style={{ minWidth: "1.5rem" }}
+                        >
+                          {String(i + 1).padStart(2, "0")}
                         </span>
-                      )}
+                        <span className="font-display font-black uppercase text-foreground leading-tight group-hover:text-olive transition-colors" style={{ fontSize: "1.05rem" }}>
+                          {a.title}
+                        </span>
+                        {a.contentType && (
+                          <span className="font-mono text-xs uppercase tracking-widest text-ink-faint shrink-0 ml-auto">
+                            {a.contentType}
+                          </span>
+                        )}
+                      </Link>
                     </li>
                   ))}
                 </ol>

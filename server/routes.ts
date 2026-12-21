@@ -18,6 +18,7 @@ import { azuracastIntegration } from "./azuracastIntegration";
 import { audioProcessor } from "./audioProcessor";
 import { z } from "zod";
 import http from "http";
+import { toPublicResident, isPubliclyListed } from "./publicResidents";
 import multer from "multer";
 import { sanitizeText, sanitizeUrl, sanitizeFilename } from "./sanitization";
 import { registerEditorialRoutes } from "./editorialRouter";
@@ -202,6 +203,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ADMIN RESIDENT MANAGEMENT ROUTES
   // =================
   
+  // Public resident roster: allowlisted showcase fields only (see server/publicResidents.ts)
+  app.get('/api/public/residents', async (_req, res) => {
+    try {
+      const all = await storage.getResidents({});
+      res.json(all.filter(isPubliclyListed).map(toPublicResident));
+    } catch (error) {
+      console.error('Error fetching public residents:', error);
+      res.status(500).json({ error: 'Failed to fetch residents' });
+    }
+  });
+
   // Get all residents (admin only)
   app.get('/api/admin/residents', requireAdmin, async (req, res) => {
     try {

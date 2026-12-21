@@ -80,7 +80,7 @@ function embedLabel(type: string): string {
 
 function relatedHref(item: RelatedMediaItem): string {
   if (item.type === "episode") return `/episode/${item.id}`;
-  if (item.type === "mix") return "/mixes";
+  if (item.type === "mix") return `/community/${item.id}`;
   return "/albums";
 }
 

@@ -61,3 +61,19 @@
 - No public route for users to check status of their own magazine submissions; `GET /api/magazine/submissions` requires editor auth (`server/magazineRoutes.ts:600`)
 - `POST /api/editorial/scrape-url` depends on a separate local webscraper process at `localhost:8080` not part of this project; returns 503 when scraper is not running (`server/editorialRouter.ts:857`)
 - No `db:migrate` script; no safe rollback path for schema changes
+
+## Reliability pass (resolved)
+
+- Duplicate `/stream.mp3` handlers: one proxy (`server/streamProxy.ts`) with upstream status check, stall timeout and listener-disconnect cleanup.
+- Scheduled publishing: atomic claim (no double-publish), shared service with manual publish (magazine entry, contributor, sanitized body), America/Chicago schedule field.
+- Editorial HTML: one sanitizer policy (`shared/sanitizeHtml.ts`) on write, preview, publish and every public template.
+- `PATCH /api/editorial/projects/:id` and related write routes now require an admin session; status/publishedAt cannot be set through PATCH.
+- Production refuses editorial uploads when R2 is not configured (no base64-in-database fallback).
+- Admin and resident account files are no longer tracked.
+
+## Still open
+
+- **Rotate the admin passwords** (`jarrad`, `editor1`). The old files remain in git history until it is rewritten, which needs a separate decision and a force-push.
+- Admin passwords are stored as plaintext in the account store; move to hashed credentials before any public launch.
+- Related *album* links go to `/albums` because there is no per-album page.
+- No DB-level tests for the HTTP routes themselves (the publishing service and scheduler are covered against in-memory Postgres).
