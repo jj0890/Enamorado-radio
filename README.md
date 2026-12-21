@@ -114,7 +114,7 @@ PostgreSQL (Neon serverless)
 1. **Clone the repository**
    ```bash
    git clone https://github.com/jj0890/Enamorado-radio.git
-   cd Portfolio
+   cd Enamorado-radio
    ```
 
 2. **Install dependencies**
