@@ -129,6 +129,9 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@fontsource-variable/public-sans": "^5.3.1",
+    "@fontsource-variable/source-serif-4": "^5.3.2",
     "@replit/vite-plugin-cartographer": "^0.2.7",
     "@replit/vite-plugin-runtime-error-modal": "^0.0.3",
     "@tailwindcss/typography": "^0.5.15",

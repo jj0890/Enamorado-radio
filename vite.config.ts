@@ -1,9 +1,27 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 
+/**
+ * Keeps the /design exploration out of normal production builds. Tree-shaking alone drops its
+ * code but still emits its fonts, so the import is replaced unless VITE_DESIGN_PREVIEW=true.
+ */
+function excludeDesignPreview(): Plugin {
+  const STUB = "\0no-design-preview";
+  let include = false;
+  return {
+    name: "exclude-design-preview",
+    apply: "build",
+    enforce: "pre",
+    configResolved(config) { include = config.env.VITE_DESIGN_PREVIEW === "true"; },
+    resolveId(id) { return !include && id === "./design/DesignPreview" ? STUB : null; },
+    load(id) { return id === STUB ? "export default function DesignPreview() { return null; }" : null; },
+  };
+}
+
 export default defineConfig({
   plugins: [
+    excludeDesignPreview(),
     react(),
   ],
   resolve: {

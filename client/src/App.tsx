@@ -1,4 +1,4 @@
-import { Switch, Route, Link, Redirect } from "wouter";
+import { Switch, Route, Link, Redirect, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { AudioProvider } from "@/providers/AudioProvider";
@@ -172,7 +172,16 @@ function Router() {
   );
 }
 
+// Visual exploration (/design/*): dev builds, or a build made with VITE_DESIGN_PREVIEW=true.
+// Rendered outside the app chrome so it never inherits the announcement bar or sticky player.
+const DESIGN_PREVIEW = import.meta.env.DEV || import.meta.env.VITE_DESIGN_PREVIEW === "true";
+const DesignPreview = DESIGN_PREVIEW ? lazy(() => import("./design/DesignPreview")) : null;
+
 function AppContent() {
+  const [location] = useLocation();
+  if (DesignPreview && (location === "/design" || location.startsWith("/design/"))) {
+    return <Suspense fallback={null}><DesignPreview /></Suspense>;
+  }
   return (
     <div className="min-h-screen bg-background">
       <AnnouncementBar />

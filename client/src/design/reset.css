@@ -1,0 +1,13 @@
+/*
+ * Isolation for the design exploration. The app's global/base styles (condensed uppercase
+ * headings, serif body, etc.) must not reach the concepts. :where() keeps specificity at zero,
+ * and unlayered rules beat Tailwind's @layer base, so each concept's own classes still win.
+ */
+:where(.dz-a, .dz-b, .dz-j) :is(h1, h2, h3, h4, h5, h6) {
+  font-family: inherit; font-size: inherit; font-weight: inherit; line-height: inherit;
+  letter-spacing: inherit; text-transform: none; font-style: normal; color: inherit; border: 0; margin: 0;
+}
+:where(.dz-a, .dz-b, .dz-j) :is(p, ul, ol, li, figure, blockquote, dl, dd) { margin: 0; padding: 0; border: 0; }
+:where(.dz-a, .dz-b, .dz-j) :is(button, input, select, textarea) { font: inherit; color: inherit; letter-spacing: inherit; text-transform: none; border-radius: 0; }
+:where(.dz-a, .dz-b, .dz-j) :is(img, svg) { max-width: 100%; }
+:where(.dz-a, .dz-b, .dz-j) { text-transform: none; letter-spacing: normal; }
