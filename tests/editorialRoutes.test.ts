@@ -73,12 +73,20 @@ beforeEach(async () => {
   await h.db.delete(schema.editorialRevisions);
   await h.db.delete(schema.editorialProjects);
   await h.db.delete(schema.magazineContent);
+  await h.db.delete(schema.editorialMedia);
+  await h.db.delete(schema.contentMapping);
+  await h.db.delete(schema.magazineSubmissions);
 });
 
 describe("editorial HTTP routes: empty database", () => {
   it("serves empty lists instead of failing", async () => {
-    for (const path of ["/api/editorial/published", "/api/editorial/projects", "/api/editorial/spotlights"]) {
-      const res = await call("GET", path);
+    const reads: [string, string?][] = [
+      ["/api/editorial/published"],
+      ["/api/editorial/spotlights"],
+      ["/api/editorial/projects", "editor"],
+    ];
+    for (const [path, role] of reads) {
+      const res = await call("GET", path, { role });
       expect(res.status, path).toBe(200);
       expect(await res.json()).toEqual([]);
     }
@@ -164,13 +172,100 @@ describe("editorial HTTP routes: draft to publication", () => {
   });
 });
 
-// Known gaps found by the deployment audit (see DEPLOYMENT_AUDIT.md). These routes are
-// currently reachable without a session; each todo becomes a real test when fixed.
-describe("known authorization gaps", () => {
-  it.todo("GET /api/editorial/projects hides drafts from anonymous visitors");
-  it.todo("GET /api/editorial/projects/:id/revisions requires an admin session");
-  it.todo("DELETE /api/editorial/media/:id requires an admin session");
-  it.todo("POST /api/editorial/projects/from-submission/:id requires an admin session");
-  it.todo("POST /api/editorial/content-mapping requires an admin session");
-  it.todo("POST /api/editorial/scrape-url requires an admin session and an allowlisted scraper host");
+// Gaps found by the deployment audit (see DEPLOYMENT_AUDIT.md).
+const insertDraft = async () => {
+  const [row] = await h.db.insert(schema.editorialProjects).values({
+    title: "Secret draft", type: "essay", status: "planning", content: "<p>unreleased</p>",
+  }).returning();
+  return row;
+};
+
+// Anonymous gets 401; a signed-in role below editor, or one nobody defined, gets 403
+async function expectEditorOnly(method: string, path: string, body?: unknown) {
+  expect((await call(method, path, { body })).status, "anonymous").toBe(401);
+  for (const role of ["viewer", "contributor", "intern"]) {
+    expect((await call(method, path, { role, body })).status, role).toBe(403);
+  }
+}
+
+describe("editorial HTTP routes: editor-only access", () => {
+  it("GET /api/editorial/projects hides drafts from anonymous visitors", async () => {
+    await insertDraft();
+    await expectEditorOnly("GET", "/api/editorial/projects");
+    expect(await (await call("GET", "/api/editorial/projects")).text()).not.toContain("Secret draft");
+    for (const role of ["editor", "admin"]) {
+      const list = await (await call("GET", "/api/editorial/projects", { role })).json();
+      expect(list.map((p: any) => p.title), role).toEqual(["Secret draft"]);
+    }
+  });
+
+  it("GET /api/editorial/projects/:id/revisions requires an editor session", async () => {
+    const draft = await insertDraft();
+    await h.db.insert(schema.editorialRevisions).values({ projectId: draft.id, label: "v1", content: "<p>older</p>" });
+    const path = `/api/editorial/projects/${draft.id}/revisions`;
+    await expectEditorOnly("GET", path);
+    for (const role of ["editor", "admin"]) {
+      const revisions = await (await call("GET", path, { role })).json();
+      expect(revisions.map((r: any) => r.label), role).toEqual(["v1"]);
+    }
+  });
+
+  it("DELETE /api/editorial/media/:id requires an editor session", async () => {
+    const [media] = await h.db.insert(schema.editorialMedia).values({
+      filename: "a.png", url: "data:image/png;base64,AA==", type: "image",
+    }).returning();
+    const path = `/api/editorial/media/${media.id}`;
+    await expectEditorOnly("DELETE", path);
+    expect(await h.db.select().from(schema.editorialMedia)).toHaveLength(1);
+    expect((await call("DELETE", path, { role: "editor" })).status).toBe(200);
+    expect(await h.db.select().from(schema.editorialMedia)).toHaveLength(0);
+  });
+
+  it("POST /api/editorial/projects/from-submission/:id requires an editor session", async () => {
+    const [submission] = await h.db.insert(schema.magazineSubmissions).values({
+      title: "Pitch", description: "A pitch", submitterHandle: "ana-lopez", category: "art",
+    }).returning();
+    const path = `/api/editorial/projects/from-submission/${submission.id}`;
+    await expectEditorOnly("POST", path, {});
+    expect(await h.db.select().from(schema.editorialProjects)).toHaveLength(0);
+    const [untouched] = await h.db.select().from(schema.magazineSubmissions);
+    expect(untouched.status).toBe("pending");
+
+    const res = await call("POST", path, { role: "editor", body: {} });
+    expect(res.status).toBe(201);
+    expect((await res.json()).title).toBe("Spotlight: Ana Lopez");
+  });
+
+  it("POST /api/editorial/content-mapping requires an editor session", async () => {
+    const body = { slots: [{ id: "editorial-hero", contentType: "essay", contentId: 1 }] };
+    await expectEditorOnly("POST", "/api/editorial/content-mapping", body);
+    expect(await h.db.select().from(schema.contentMapping)).toHaveLength(0);
+    expect((await call("POST", "/api/editorial/content-mapping", { role: "editor", body })).status).toBe(200);
+    expect(await h.db.select().from(schema.contentMapping)).toHaveLength(1);
+  });
+
+  it("POST /api/editorial/scrape-url requires an editor session", async () => {
+    let forwarded = 0;
+    const scraper = http.createServer((_req, res) => {
+      forwarded++;
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ metadata: { title: "Scraped" } }));
+    });
+    await new Promise<void>(r => scraper.listen(0, "127.0.0.1", () => r()));
+    vi.stubEnv("SCRAPER_URL", `http://127.0.0.1:${(scraper.address() as AddressInfo).port}`);
+    try {
+      const body = { url: "https://example.com/post" };
+      await expectEditorOnly("POST", "/api/editorial/scrape-url", body);
+      expect(forwarded).toBe(0);
+      const res = await call("POST", "/api/editorial/scrape-url", { role: "editor", body });
+      expect(res.status).toBe(200);
+      expect((await res.json()).title).toBe("Scraped");
+      expect(forwarded).toBe(1);
+    } finally {
+      vi.unstubAllEnvs();
+      await new Promise(r => scraper.close(r));
+    }
+  });
+
+  it.todo("POST /api/editorial/scrape-url only forwards allowlisted URLs (hosts not yet decided)");
 });

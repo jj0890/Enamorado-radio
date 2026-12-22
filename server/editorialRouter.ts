@@ -1,5 +1,6 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { requireAdmin } from "./adminAuth";
+import { requireRole } from "./roleAuth";
 import { db } from "./db";
 import {
   editorialProjects,
@@ -42,8 +43,9 @@ export function registerEditorialRoutes(app: Express) {
   // EDITORIAL PROJECTS ENDPOINTS
   // =============================
 
-  // GET /api/editorial/projects - List all projects (optional ?assignedTo=username filter)
-  app.get("/api/editorial/projects", async (req: Request, res: Response) => {
+  // GET /api/editorial/projects - List all projects, drafts included (editor+).
+  // Public pages use /published, /spotlights and /content/:id instead.
+  app.get("/api/editorial/projects", requireRole("editor"), async (req: Request, res: Response) => {
     try {
       const { assignedTo, status } = req.query as { assignedTo?: string; status?: string };
 
@@ -324,7 +326,7 @@ export function registerEditorialRoutes(app: Express) {
   // POST /api/editorial/projects/from-submission/:submissionId
   // Creates a community-spotlight editorial project pre-populated from
   // a magazine open-call submission. Bridges the submission → editorial gap.
-  app.post("/api/editorial/projects/from-submission/:submissionId", async (req: Request, res: Response) => {
+  app.post("/api/editorial/projects/from-submission/:submissionId", requireRole("editor"), async (req: Request, res: Response) => {
     try {
       const submissionId = parseInt(req.params.submissionId);
 
@@ -495,7 +497,7 @@ export function registerEditorialRoutes(app: Express) {
   });
 
   // DELETE /api/editorial/media/:id - Delete media
-  app.delete("/api/editorial/media/:id", async (req: Request, res: Response) => {
+  app.delete("/api/editorial/media/:id", requireRole("editor"), async (req: Request, res: Response) => {
     try {
       const { id } = req.params;
 
@@ -541,7 +543,7 @@ export function registerEditorialRoutes(app: Express) {
   });
 
   // POST /api/editorial/content-mapping - Save mapping
-  app.post("/api/editorial/content-mapping", async (req: Request, res: Response) => {
+  app.post("/api/editorial/content-mapping", requireRole("editor"), async (req: Request, res: Response) => {
     try {
       const { slots } = req.body;
       const updatedBy = "admin"; // TODO: Get from session
@@ -621,7 +623,7 @@ export function registerEditorialRoutes(app: Express) {
   // ==========================================
 
   // GET /api/editorial/projects/:id/revisions
-  app.get("/api/editorial/projects/:id/revisions", async (req: Request, res: Response) => {
+  app.get("/api/editorial/projects/:id/revisions", requireRole("editor"), async (req: Request, res: Response) => {
     try {
       const projectId = parseInt(req.params.id);
       const revisions = await db
@@ -793,7 +795,7 @@ export function registerEditorialRoutes(app: Express) {
   // Used to enrich external URLs, embed links, and auto-fill OG metadata
   // ==========================================
 
-  app.post("/api/editorial/scrape-url", async (req: Request, res: Response) => {
+  app.post("/api/editorial/scrape-url", requireRole("editor"), async (req: Request, res: Response) => {
     const { url, mode = "metadata" } = req.body;
     if (!url) return res.status(400).json({ error: "url required" });
 
