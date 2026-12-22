@@ -286,7 +286,10 @@ export function registerMagazineRoutes(app: Express): void {
         const [project] = await db
           .select()
           .from(editorialProjects)
-          .where(eq(editorialProjects.id, parseInt(epMatch[1])));
+          .where(and(
+            eq(editorialProjects.id, parseInt(epMatch[1])),
+            or(eq(editorialProjects.status, "published"), eq(editorialProjects.status, "featured"))
+          ));
         if (!project) return res.status(404).json({ error: "Not found" });
         return res.json({ _source: "editorial", ...project });
       }

@@ -128,10 +128,12 @@ export default function EntryPage() {
 
   // Fetch editorial project by ID when slug is ep-123 format
   const { data: epContent, isLoading: isLoadingEp, error: epError } = useQuery<Content>({
-    queryKey: [`/api/editorial/projects/${epId}`],
+    // Own key: the editorial templates cache the untransformed row under /api/editorial/content/:id
+    queryKey: ["/api/editorial/content", epId, "entry"],
     enabled: isEpId && !!epId,
     queryFn: async () => {
-      const r = await fetch(`/api/editorial/projects/${epId}`);
+      // Published/featured only; drafts 404 here
+      const r = await fetch(`/api/editorial/content/${epId}`);
       if (!r.ok) throw new Error('Editorial project not found');
       const p = await r.json();
       const isYtEmbed = p.featuredEmbed?.type === 'youtube' && p.featuredEmbed?.url;

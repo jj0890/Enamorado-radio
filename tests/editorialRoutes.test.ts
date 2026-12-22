@@ -49,9 +49,11 @@ const call = (method: string, path: string, opts: { role?: string; body?: unknow
 
 async function startApp() {
   const { registerEditorialRoutes } = await import("../server/editorialRouter");
+  const { registerMagazineRoutes } = await import("../server/magazineRoutes");
   const app = express();
   app.use(express.json());
   registerEditorialRoutes(app as any);
+  registerMagazineRoutes(app as any);
   const s = http.createServer(app);
   await new Promise<void>(r => s.listen(0, "127.0.0.1", () => r()));
   return s;
@@ -264,6 +266,32 @@ describe("editorial HTTP routes: editor-only access", () => {
     } finally {
       vi.unstubAllEnvs();
       await new Promise(r => scraper.close(r));
+    }
+  });
+
+  it("GET /api/editorial/projects/:id and /calendar do not show drafts to anonymous visitors", async () => {
+    const draft = await insertDraft();
+    for (const path of [`/api/editorial/projects/${draft.id}`, "/api/editorial/calendar"]) {
+      await expectEditorOnly("GET", path);
+      for (const role of ["editor", "admin"]) {
+        const res = await call("GET", path, { role });
+        expect(res.status, `${role} ${path}`).toBe(200);
+        expect(await res.text()).toContain("Secret draft");
+      }
+    }
+  });
+
+  it("public by-ID endpoints serve published and featured projects, never drafts", async () => {
+    const draft = await insertDraft();
+    const paths = [`/api/editorial/content/${draft.id}`, `/api/content/ep-${draft.id}`];
+    for (const path of paths) expect((await call("GET", path)).status, path).toBe(404);
+    for (const status of ["published", "featured"]) {
+      await h.db.update(schema.editorialProjects).set({ status }).where(eq(schema.editorialProjects.id, draft.id));
+      for (const path of paths) {
+        const res = await call("GET", path);
+        expect(res.status, `${status} ${path}`).toBe(200);
+        expect((await res.json()).title).toBe("Secret draft");
+      }
     }
   });
 

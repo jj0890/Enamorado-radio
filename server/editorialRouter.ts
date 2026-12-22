@@ -66,8 +66,9 @@ export function registerEditorialRoutes(app: Express) {
     }
   });
 
-  // GET /api/editorial/projects/:id - Get single project
-  app.get("/api/editorial/projects/:id", async (req: Request, res: Response) => {
+  // GET /api/editorial/projects/:id - Get single project, drafts included (editor+).
+  // Public pages use /content/:id instead.
+  app.get("/api/editorial/projects/:id", requireRole("editor"), async (req: Request, res: Response) => {
     try {
       const { id } = req.params;
       const [project] = await db
@@ -725,7 +726,7 @@ export function registerEditorialRoutes(app: Express) {
   // ==========================================
 
   // GET /api/editorial/calendar?month=2026-09 - Projects for calendar view
-  app.get("/api/editorial/calendar", async (req: Request, res: Response) => {
+  app.get("/api/editorial/calendar", requireRole("editor"), async (req: Request, res: Response) => {
     try {
       const { month } = req.query as { month?: string };
       let rangeStart: Date;
