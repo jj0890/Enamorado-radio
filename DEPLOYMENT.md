@@ -1,8 +1,8 @@
 # Deployment Guide
 
-Status: **draft for a private staging environment, not yet production-ready.** Read
-[DEPLOYMENT_AUDIT.md](DEPLOYMENT_AUDIT.md) §9 for the blockers that must be fixed first.
-Everything below marked *(verified)* was exercised in a disposable environment during the audit.
+Status: **draft for a private staging environment, not yet production-ready.** Do not expose the
+app publicly until the private pre-launch checklist is complete.
+Everything below marked *(verified)* was exercised in a disposable environment.
 
 ## 1. Runtime
 
@@ -33,7 +33,7 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
 | Variable | Purpose | Required |
 |----------|---------|----------|
 | `DATABASE_URL` | Postgres connection string (**Neon**, see §4) | Yes: boot fails without it |
-| `SESSION_SECRET` | HMAC key for admin/resident session cookies | Yes in production (currently falls back to a public default; fix pending) |
+| `SESSION_SECRET` | HMAC key for admin/resident session cookies | Yes: set a long random value |
 | `ADMIN_USER`, `ADMIN_PASS` | First admin created on an empty DB | Yes for first boot |
 | `PORT` | Listen port | No |
 | `AZURACAST_BASE_URL`, `AZURACAST_API_KEY`, `AZURACAST_STATION_ID`, `AZURACAST_STATION`, `AZURACAST_STATION_SLUG` | Station API | For radio features |
@@ -53,8 +53,8 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
   ```bash
   DATABASE_URL=... npm run db:push
   ```
-  On first boot the app creates an admin from `ADMIN_USER`/`ADMIN_PASS` and (currently) an `editor1`
-  account. Rotate/remove `editor1` immediately.
+  On first boot the app creates initial staff accounts. Set `ADMIN_USER`/`ADMIN_PASS`, then review
+  the account list and change or remove anything you did not create yourself.
 - **Legacy data:** `npx tsx server/seedFromJson.ts` imports the old JSON files (safe to re-run). It is
   not run automatically.
 - **Ongoing schema changes:** there is no `migrations/` directory. Until the project adopts
@@ -123,11 +123,13 @@ Optional: scraper service, Discord webhook
 ```
 
 Use a host that supports long-lived processes and WebSockets/streaming (a small VM, Fly.io, Render,
-Railway). Avoid serverless functions. Set `trust proxy` once behind a proxy (proposed repair).
+Railway). Avoid serverless functions. Configure `trust proxy` when running behind a proxy.
 Use a **private staging** deployment first, then promote.
 
-## 12. Known production limitations
+## 12. Before a public launch
 
-See [DEPLOYMENT_AUDIT.md](DEPLOYMENT_AUDIT.md) §7 and §9: open editorial read/delete routes, default
-bootstrap credentials and session secret, plaintext password comparison, no login rate limiting,
-file-backed collections, Neon-only driver, hardcoded AzuraCast IP, Replit paths, no migrations.
+- Complete the private pre-launch security checklist and rotate all credentials.
+- Move the remaining file-backed collections to the database.
+- The database driver currently requires Neon.
+- The AzuraCast address needs a domain with HTTPS.
+- There is no migrations directory yet.

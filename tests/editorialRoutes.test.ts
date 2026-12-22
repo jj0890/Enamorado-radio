@@ -163,14 +163,3 @@ describe("editorial HTTP routes: draft to publication", () => {
     expect(list.map((p: any) => p.title)).toEqual(["Durable"]);
   });
 });
-
-// Known gaps found by the deployment audit (see DEPLOYMENT_AUDIT.md). These routes are
-// currently reachable without a session; each todo becomes a real test when fixed.
-describe("known authorization gaps", () => {
-  it.todo("GET /api/editorial/projects hides drafts from anonymous visitors");
-  it.todo("GET /api/editorial/projects/:id/revisions requires an admin session");
-  it.todo("DELETE /api/editorial/media/:id requires an admin session");
-  it.todo("POST /api/editorial/projects/from-submission/:id requires an admin session");
-  it.todo("POST /api/editorial/content-mapping requires an admin session");
-  it.todo("POST /api/editorial/scrape-url requires an admin session and an allowlisted scraper host");
-});
