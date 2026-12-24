@@ -84,3 +84,5 @@ cookies.txt
 .local/
 admins_temp.json
 *admins*.json
+submissions/
+incoming/

@@ -49,6 +49,7 @@ import { ensureContributor, backfillContributorsFromFileStorage } from "./auto-p
 import { getOEmbedThumbSafe } from './lib/oembed';
 import { rescanLibrary } from './azuracastHelpers';
 import { serializeMix } from './lib/serializeMix';
+import { publicFilesDir, submissionsDir, uploadsDir } from "./filePaths";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   const httpServer = createServer(app);
@@ -871,6 +872,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Resident submissions wait for review, sometimes for weeks, so they cannot sit in /tmp.
+  const submissionUpload = multer({
+    dest: submissionsDir,
+    limits: { fileSize: 500 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+      if (file.mimetype.startsWith('audio/') || file.originalname.endsWith('.mp3')) cb(null, true);
+      else cb(new Error('Invalid file type'));
+    }
+  });
+
   // Upload episode to AzuraCast
   app.post("/api/admin/episode/upload", upload.fields([
     { name: 'audioFile', maxCount: 1 },
@@ -911,7 +922,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
 
         // Save artwork file to a public directory
-        const artworkDir = path.join(process.cwd(), 'public', 'artwork');
+        const artworkDir = path.resolve(publicFilesDir, 'artwork');
         if (!fs.existsSync(artworkDir)) {
           fs.mkdirSync(artworkDir, { recursive: true });
         }
@@ -1135,7 +1146,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // =================
 
   // Resident submits episode for review (local storage only, no AzuraCast upload yet)
-  app.post("/api/resident/episode/submit", requireResident, upload.single('audioFile'), async (req, res) => {
+  app.post("/api/resident/episode/submit", requireResident, submissionUpload.single('audioFile'), async (req, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ error: 'Audio file is required' });
@@ -2373,10 +2384,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const fs = await import('fs');
       
       const filename = decodeURIComponent(req.params.filename);
-      const filePath = path.join('/home/runner/workspace/temp_audio', filename);
+      const filePath = path.join(path.resolve('temp_audio'), filename);
       
       // Security check - ensure file is within temp directory
-      if (!filePath.startsWith('/home/runner/workspace/temp_audio/')) {
+      if (!filePath.startsWith(path.resolve('temp_audio') + path.sep)) {
         return res.status(403).json({ error: 'Access denied' });
       }
       
@@ -2824,13 +2835,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const path = await import('path');
 
           // Ensure uploads directory exists
-          const uploadsDir = path.resolve('./uploads');
-          if (!fs.existsSync(uploadsDir)) {
-            fs.mkdirSync(uploadsDir, { recursive: true });
+          const uploadFolder = path.resolve(uploadsDir);
+          if (!fs.existsSync(uploadFolder)) {
+            fs.mkdirSync(uploadFolder, { recursive: true });
           }
 
           const fileName = `${Date.now()}_${path.basename(mix.url.split('?')[0])}`;
-          const filePath = path.join(uploadsDir, fileName);
+          const filePath = path.join(uploadFolder, fileName);
 
           console.log(`🎵 Auto-downloading MP3 for approved mix: ${mix.url}`);
 
@@ -3064,7 +3075,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Configure multer for file uploads (200MB limit)
   const uploadMixer = multer({
-    dest: './uploads/',
+    dest: uploadsDir,
     limits: {
       fileSize: 200 * 1024 * 1024 // 200MB
     },
@@ -3098,9 +3109,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const finalFileName = `${Date.now()}_${fileName.replace(/\s+/g, '_').replace(/[^\w\.-]/g, '')}.${ext}`;
 
       // Create uploads directory if it doesn't exist
-      const uploadsDir = path.resolve('./uploads');
-      if (!fs.existsSync(uploadsDir)) {
-        fs.mkdirSync(uploadsDir, { recursive: true });
+      const uploadFolder = path.resolve(uploadsDir);
+      if (!fs.existsSync(uploadFolder)) {
+        fs.mkdirSync(uploadFolder, { recursive: true });
       }
 
       const updatedMix = await storage.updateMixSubmission(id, {
@@ -3137,13 +3148,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Save to uploads directory
-      const uploadsDir = path.resolve('./uploads');
-      if (!fs.existsSync(uploadsDir)) {
-        fs.mkdirSync(uploadsDir, { recursive: true });
+      const uploadFolder = path.resolve(uploadsDir);
+      if (!fs.existsSync(uploadFolder)) {
+        fs.mkdirSync(uploadFolder, { recursive: true });
       }
 
       const fileName = `${Date.now()}_${path.basename(url.split('?')[0])}`;
-      const filePath = path.join(uploadsDir, fileName);
+      const filePath = path.join(uploadFolder, fileName);
 
       const fileStream = fs.createWriteStream(filePath);
       await new Promise((resolve, reject) => {
@@ -4185,7 +4196,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Configure multer for public uploads
   const publicUploads = multer({
-    dest: './uploads/',
+    dest: uploadsDir,
     limits: { fileSize: 200 * 1024 * 1024 }, // 200MB
     fileFilter: (req, file, cb) => {
       const ok = /^audio\//.test(file.mimetype) || /\.mp3$/i.test(file.originalname);

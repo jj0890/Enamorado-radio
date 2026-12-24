@@ -30,6 +30,7 @@ import { setupVite, serveStatic, log } from "./vite";
 import { startScheduler } from "./cron/scheduler";
 import { streamProxyHandler } from "./streamProxy";
 import { validateAdminCredentials } from "./adminAuth";
+import { publicFilesDir, uploadsDir, usesExternalFiles } from "./filePaths";
 
 const logger = pino();
 
@@ -91,7 +92,7 @@ app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
 });
 
 // Serve editorial uploaded media
-app.use('/uploads', express.static('uploads'));
+app.use('/uploads', express.static(uploadsDir));
 
 // Serve audio files statically from attached_assets directory (before routes)
 app.use('/attached_assets', express.static('attached_assets', {
@@ -114,6 +115,9 @@ app.use(express.static('public', {
     }
   }
 }));
+
+// Artwork and avatars kept on the persistent volume.
+if (usesExternalFiles) app.use(express.static(publicFilesDir));
 
 // Set up multer for file uploads
 const upload = multer({ 
