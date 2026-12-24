@@ -84,3 +84,6 @@ cookies.txt
 .local/
 admins_temp.json
 *admins*.json
+
+# Design review screenshots are documentation
+!docs/design-exploration/screenshots/*.jpg

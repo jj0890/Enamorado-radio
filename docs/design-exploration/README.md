@@ -109,7 +109,7 @@ In [`screenshots/`](screenshots/), named `<concept>__<view>__<width>.jpg`: home,
 
 ## Comparison
 
-Scores are out of 10 and are my judgement from the prototypes, not user testing.
+Scores are out of 10. They are an assessment of the prototypes, not the result of user testing.
 
 | Criterion | Weight | A Magazine | B Archive | C Journal |
 |---|---:|---:|---:|---:|
@@ -130,7 +130,7 @@ Scores are out of 10 and are my judgement from the prototypes, not user testing.
 - From **C**: the long-form treatment (serif body, byline block, pull quote, companion recording) and the compact live bar. B's articles are its weakest part.
 - From **A**: keep the overlapping-panel hero in reserve for feature stories once there is real photography.
 
-The margin between B and C is small and within the error of my own scoring. If editorial is the point of the project and radio supports it, C is the better base. C was the stated preference going in; on these criteria it does not come first. Its main risk is that navy on ivory with an italic serif resembles many editorial sites.
+The margin between B and C is small and within the error of this kind of scoring. If editorial is the point of the project and radio supports it, C is the better base. Its main risk is that navy on ivory with an italic serif resembles many editorial sites.
 
 Before deciding, look at all three on a phone and put two or three real photographs and one real article into them.
 
