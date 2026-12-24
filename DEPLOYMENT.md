@@ -58,10 +58,17 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
   the account list and change or remove anything you did not create yourself.
 - **Legacy data:** two one-time imports for records that predate the database. Neither runs
   automatically, and both are safe to re-run.
-  - `npm run db:import-local` copies episode submissions and album data from `./data/*.json`. It only
-    adds rows, keeps their ids and reports anything it skips. **Run it once, from the machine that
-    holds the current JSON files, before relying on the database.** Until then, existing album data
-    will not appear.
+  - `npm run db:import-local` copies episode submissions and album data from `./data/*.json`. **Run it
+    once, from the machine that holds the current JSON files, before relying on the database.** Until
+    then existing album data will not appear. It only adds rows and keeps their ids.
+    1. Back up the database, or better, rehearse on a copy of it (Neon can branch a database).
+    2. `npm run db:import-local -- --dry-run` reports what would happen and writes nothing.
+    3. `npm run db:import-local`. It is all or nothing: if the database already holds a different
+       record under an id, month or slug that the files use, it lists them and writes nothing.
+    4. Running it again adds nothing. To reverse a successful import, restore the backup, or delete
+       the ids it printed (list items and votes before the lists and albums they belong to).
+
+    Import **before** anyone adds albums on the database, otherwise ids can clash.
   - `server/seedFromJson.ts` imports mixes, residents, episodes, settings and accounts. Review the
     account list in the JSON file before running it.
 - **Ongoing schema changes:** there is no `migrations/` directory. Until the project adopts
@@ -79,6 +86,10 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
 
 Inside `FILES_DIR`: `uploads/` (served at `/uploads`), `public/` (artwork and avatars),
 `submissions/` (resident audio awaiting review, never served) and `incoming/` (scratch).
+
+**Hosting setup:** attach a persistent volume (the examples use `/data`), set `FILES_DIR=/data`, and
+give the app user write access. Folders are created on first upload. Size it for audio: one upload
+can be up to 500 MB and nothing is deleted automatically.
 
 - With a volume, run **one instance**, or move files to object storage first. R2 is the natural home
   for audio and artwork; only editorial images use it today.
