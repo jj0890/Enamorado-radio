@@ -48,9 +48,9 @@ async function visibleProject(req: Request, res: Response) {
 }
 
 /** Writes only if nobody else has written since `version` was read. */
-async function writeVersion(id: number, version: number, changes: Record<string, unknown>) {
+async function writeVersion(id: number, version: number, by: string, changes: Record<string, unknown>) {
   const [updated] = await db.update(editorialProjects)
-    .set({ ...changes, version: version + 1, updatedAt: new Date() })
+    .set({ ...changes, updatedBy: by, version: version + 1, updatedAt: new Date() })
     .where(and(eq(editorialProjects.id, id), eq(editorialProjects.version, version)))
     .returning();
   return updated;
@@ -59,9 +59,7 @@ async function writeVersion(id: number, version: number, changes: Record<string,
 async function staleResponse(req: Request, res: Response) {
   const current = await visibleProject(req, res);
   if (!current) return;
-  const [last] = await db.select({ savedBy: editorialRevisions.savedBy }).from(editorialRevisions)
-    .where(eq(editorialRevisions.projectId, current.id)).orderBy(desc(editorialRevisions.id)).limit(1);
-  return res.status(409).json({ error: STALE, savedBy: last?.savedBy ?? null, current: viewFor(actorOf(req), current) });
+  return res.status(409).json({ error: STALE, savedBy: current.updatedBy, current: viewFor(actorOf(req), current) });
 }
 
 // Use memory storage — files go to R2, never touch disk
@@ -212,7 +210,7 @@ export function registerEditorialRoutes(app: Express) {
         }
       }
 
-      const updated = await writeVersion(stored.id, version, updates);
+      const updated = await writeVersion(stored.id, version, actor.user, updates);
       if (!updated) {
         // Keep what was rejected, so no writing is lost whatever happens in the browser
         if (typeof req.body.content === "string") {
@@ -276,7 +274,7 @@ export function registerEditorialRoutes(app: Express) {
         // Same path as the Publish button and the scheduler
         updated = await publishProjectNow(db, project.id);
       } else {
-        updated = await writeVersion(project.id, project.version, changes);
+        updated = await writeVersion(project.id, project.version, actor.user, changes);
         if (!updated) return staleResponse(req, res);
         await syncMagazineCopy(db, updated);
       }
@@ -739,7 +737,7 @@ export function registerEditorialRoutes(app: Express) {
         savedBy: actor.user,
       });
 
-      const restored = await writeVersion(current.id, current.version,
+      const restored = await writeVersion(current.id, current.version, actor.user,
         { content: restoredBody.html, ...readingStats(restoredBody.html) });
       if (!restored) return staleResponse(req, res);
       await syncMagazineCopy(db, restored);
@@ -827,6 +825,7 @@ export function registerEditorialRoutes(app: Express) {
         .set({
           scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
           version: sql`${editorialProjects.version} + 1`,
+          updatedBy: actorOf(req).user,
           updatedAt: new Date(),
         })
         .where(eq(editorialProjects.id, projectId))

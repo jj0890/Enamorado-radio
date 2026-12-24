@@ -526,6 +526,7 @@ export const editorialProjects = pgTable("editorial_projects", {
   assignedTo: text("assigned_to"), // username; free text on projects assigned before accounts
   assigneeId: integer("assignee_id"), // admins.id of the person responsible
   version: integer("version").notNull().default(1), // refuses saves made from an older copy
+  updatedBy: text("updated_by"), // username behind the latest change, named in conflict notices
   submittedAt: timestamp("submitted_at"), // when last sent for review
   reviewFeedback: jsonb("review_feedback"), // [{by, at, message}] shown to the writer, never to readers
   dueDate: timestamp("due_date"),

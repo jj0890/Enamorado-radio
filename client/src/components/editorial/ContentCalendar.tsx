@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { ChevronLeft, ChevronRight, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { STATUSES, STATUS_META } from "@shared/workflow";
 
 interface CalendarProject {
   id: number;
@@ -17,14 +18,7 @@ interface CalendarProject {
   tags?: string[];
 }
 
-const STATUS_DOT: Record<string, string> = {
-  planning:      "bg-gray-400",
-  "in-progress": "bg-blue-500",
-  "copy-edit":   "bg-orange-400",
-  ready:         "bg-green-500",
-  published:     "bg-purple-500",
-  featured:      "bg-yellow-500",
-};
+const STATUS_DOT: Record<string, string> = Object.fromEntries(STATUSES.map(s => [s, STATUS_META[s].dot]));
 
 const TYPE_COLOR: Record<string, string> = {
   photoshoot:           "border-l-pink-400",

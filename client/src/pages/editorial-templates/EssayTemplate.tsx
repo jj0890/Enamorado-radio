@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRoute, Link } from "wouter";
 import Navigation from "@/components/Navigation";
 import { renderableHtml } from "@shared/sanitizeHtml";
+import { ArticleCredits } from "@/components/editorial/ArticleCredits";
 import { ArrowLeft, ExternalLink, Share2 } from "lucide-react";
 
 interface EssayContent {
@@ -10,6 +11,8 @@ interface EssayContent {
   description: string;
   content: string;
   coverImage?: string;
+  imageCaptions?: Record<string, { caption?: string }>;
+  credits?: Record<string, string>;
   author: string;
   authorBio?: string;
   authorImage?: string;
@@ -239,6 +242,8 @@ export default function EssayTemplate() {
               : <p>{content.description || ""}</p>}
           </div>
         )}
+
+        <ArticleCredits coverImage={content.coverImage} imageCaptions={content.imageCaptions} credits={content.credits} />
 
         {/* Author bio */}
         {content.authorBio && (

@@ -29,10 +29,13 @@ import { diffWords } from "diff";
 import { useToast } from "@/hooks/use-toast";
 import { BlockEditor } from "@/components/editor/BlockEditor";
 import { prepareArticleHtml, renderableHtml } from "@shared/sanitizeHtml";
+import { STATUSES, STATUS_META, transitionError, type WorkflowStatus } from "@shared/workflow";
+import { useProjectDraft } from "@/hooks/useProjectDraft";
+import { DraftNotices, FeedbackList } from "@/components/editorial/DraftNotices";
+import { staffApi } from "@/lib/staffApi";
 import { isoToStationLocal, stationLocalToIso, formatStationTime } from "@shared/stationTime";
 
 type ProjectType = "photoshoot" | "interview" | "essay" | "community-spotlight";
-type WorkflowStatus = "planning" | "in-progress" | "copy-edit" | "ready" | "published" | "featured";
 
 interface EditorialProject {
   id: number;
@@ -45,7 +48,7 @@ interface EditorialProject {
   author?: string;
   coAuthors?: string[];
   dueDate?: string;
-  scheduledAt?: string;
+  scheduledAt?: string | null;
   tags?: string[];
   coverImage?: string;
   images?: string[];
@@ -101,15 +104,6 @@ const projectTypeConfig = {
   "community-spotlight": { label: "Community Spotlight", icon: Users },
 };
 
-const statusConfig: Record<string, { label: string; color: string }> = {
-  planning:     { label: "Planning",     color: "bg-gray-500" },
-  "in-progress":{ label: "In Progress",  color: "bg-yellow-500" },
-  "copy-edit":  { label: "Copy Edit",    color: "bg-orange-500" },
-  ready:        { label: "Ready",        color: "bg-blue-500" },
-  published:    { label: "Published",    color: "bg-green-500" },
-  featured:     { label: "Featured",     color: "bg-purple-500" },
-};
-
 const LICENSE_OPTIONS = [
   { value: "all-rights-reserved", label: "All Rights Reserved" },
   { value: "cc-by",       label: "CC BY (Attribution)" },
@@ -155,7 +149,7 @@ interface MediaTabProps {
   onSave: () => void;
 }
 
-function MediaTab({ projectId, coverImage, images, imageCaptions, onCoverChange, onGalleryChange, onCaptionsChange, onSave }: MediaTabProps) {
+export function MediaTab({ projectId, coverImage, images, imageCaptions, onCoverChange, onGalleryChange, onCaptionsChange, onSave }: MediaTabProps) {
   const { toast } = useToast();
   const [pending, setPending] = useState<PendingPreview[]>([]);
   const [editingCaption, setEditingCaption] = useState<string | null>(null);
@@ -466,7 +460,7 @@ function SeoTab({ formData, onChange, onFetchFromUrl, isScraping, isAdmin }: Seo
             <Input
               type="datetime-local"
               value={formData.scheduledAt ? isoToStationLocal(formData.scheduledAt) : ""}
-              onChange={e => onChange({ scheduledAt: e.target.value ? stationLocalToIso(e.target.value) : undefined })}
+              onChange={e => onChange({ scheduledAt: e.target.value ? stationLocalToIso(e.target.value) : null })}
               className="font-mono text-sm mt-1"
             />
           </div>
@@ -500,7 +494,7 @@ function InlineDiff({ older, newer }: { older: string; newer: string }) {
   );
 }
 
-function RevisionsTab({ projectId, onRestore }: { projectId: number; onRestore: () => void }) {
+export function RevisionsTab({ projectId, beforeRestore, onRestore }: { projectId: number; beforeRestore?: () => Promise<unknown>; onRestore: () => void }) {
   const { toast } = useToast();
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
@@ -512,6 +506,7 @@ function RevisionsTab({ projectId, onRestore }: { projectId: number; onRestore: 
 
   const restoreMutation = useMutation({
     mutationFn: async (revisionId: number) => {
+      await beforeRestore?.(); // what is on screen becomes a revision before it is replaced
       const res = await fetch(`/api/editorial/projects/${projectId}/restore/${revisionId}`, {
         method: "POST", credentials: "include",
       });
@@ -540,13 +535,14 @@ function RevisionsTab({ projectId, onRestore }: { projectId: number; onRestore: 
   return (
     <div className="space-y-2">
       <p className="font-mono text-xs uppercase tracking-widest text-gray-400 mb-4">
-        {revisions.length} revision{revisions.length !== 1 ? "s" : ""} — auto-saved on every save
+        {revisions.length} revision{revisions.length !== 1 ? "s" : ""} — kept on every save
       </p>
       {revisions.map((rev, i) => {
         const isOpen = expandedId === rev.id;
         // Compare this revision against the next-older one (i+1 in desc order)
         const olderContent = revisions[i + 1]?.content;
         const canDiff = i > 0 && !!rev.content && !!olderContent;
+        const isCurrent = i === 0 && !/^(Unsaved|Before)/.test(rev.label || "");
         return (
           <div key={rev.id} className="bg-white border border-gray-100 rounded-lg hover:border-gray-300 transition-colors">
             <div className="flex items-center gap-4 px-4 py-3">
@@ -557,7 +553,7 @@ function RevisionsTab({ projectId, onRestore }: { projectId: number; onRestore: 
                   {rev.savedBy && rev.savedBy !== "system" && <span className="ml-2">· {rev.savedBy}</span>}
                 </p>
               </div>
-              {i === 0 && <Badge variant="outline" className="font-mono text-[10px]">Current</Badge>}
+              {isCurrent && <Badge variant="outline" className="font-mono text-[10px]">Current</Badge>}
               {canDiff && (
                 <button
                   onClick={() => setExpandedId(isOpen ? null : rev.id)}
@@ -567,7 +563,7 @@ function RevisionsTab({ projectId, onRestore }: { projectId: number; onRestore: 
                   Changes
                 </button>
               )}
-              {i > 0 && (
+              {!isCurrent && (
                 <Button size="sm" variant="outline" onClick={() => restoreMutation.mutate(rev.id)}
                   disabled={restoreMutation.isPending}
                   className="font-mono text-xs h-7 px-2.5 gap-1">
@@ -590,7 +586,7 @@ function RevisionsTab({ projectId, onRestore }: { projectId: number; onRestore: 
 
 // ─── Article Preview Modal ──────────────────────────────────────────────────
 
-function PreviewModal({ project, open, onClose }: {
+export function PreviewModal({ project, open, onClose }: {
   project: Partial<EditorialProject>;
   open: boolean;
   onClose: () => void;
@@ -944,31 +940,25 @@ export default function EditorialProjectEditor() {
   const [, setLocation] = useLocation();
   const projectId = params?.id ? parseInt(params.id) : null;
   const { toast } = useToast();
-  const queryClient = useQueryClient();
 
-  const [formData, setFormData] = useState<Partial<EditorialProject>>({
+  const draft = useProjectDraft(projectId || null, {
     title: "", type: "essay", status: "planning", description: "", content: "",
-    assignedTo: "", tags: [], images: [], imageCaptions: {}, coAuthors: [],
+    assigneeId: null, tags: [], images: [], imageCaptions: {}, coAuthors: [],
     layoutStyle: "vertical-scroll", interviewee: "", intervieweeRole: "",
     externalUrl: "", externalType: "", license: "all-rights-reserved",
     factChecked: false, legalCleared: false, relatedProjectIds: [], relatedMedia: [],
   });
-  const [useExternalLink, setUseExternalLink] = useState(false);
+  const formData = draft.form as Partial<EditorialProject> & { assigneeId?: number | null; reviewFeedback?: any[] };
+  const updateForm = draft.update as (updates: Record<string, any>) => void;
+  const { isLoading } = draft;
+  const [externalToggle, setUseExternalLink] = useState<boolean | null>(null);
+  const useExternalLink = externalToggle ?? !!formData.externalUrl;
   const [isScraping, setIsScraping] = useState(false);
   const [scraperStatus, setScraperStatus] = useState<'online' | 'offline' | 'unknown'>('unknown');
   const [showPreview, setShowPreview] = useState(false);
+  const [feedbackText, setFeedbackText] = useState<string | null>(null);
 
-  const { data: whoami } = useQuery<{ isAdmin: boolean; role: string; user: string }>({
-    queryKey: ["/api/admin/whoami"],
-    queryFn: () => fetch("/api/admin/whoami", { credentials: "include" }).then(r => r.json()),
-    staleTime: 300000,
-  });
-  const userRole = whoami?.role ?? "editor";
-
-  const { data: project, isLoading } = useQuery<EditorialProject>({
-    queryKey: [`/api/editorial/projects/${projectId}`],
-    enabled: !!projectId,
-  });
+  const userRole = draft.me?.role ?? "editor";
 
   // All projects for the related content picker
   const { data: allProjects = [] } = useQuery<EditorialProject[]>({
@@ -976,71 +966,43 @@ export default function EditorialProjectEditor() {
     staleTime: 30000,
   });
 
-  useEffect(() => {
-    if (project) {
-      setFormData(project);
-      setUseExternalLink(!!project.externalUrl);
-    }
-  }, [project]);
-
-  const updateForm = useCallback((updates: Partial<EditorialProject>) => {
-    setFormData(prev => ({ ...prev, ...updates }));
-  }, []);
+  const { data: people = [] } = useQuery<{ id: number; username: string; displayName: string; role: string }[]>({
+    queryKey: ["/api/staff/assignable"],
+    queryFn: () => staffApi("GET", "/api/staff/assignable"),
+  });
 
   // ── Mutations ──────────────────────────────────────────────────────────────
 
+  const failed = (title: string) => (e: Error) => toast({ title, description: e.message, variant: "destructive" });
+
   const saveMutation = useMutation({
-    mutationFn: async (data: Partial<EditorialProject>) => {
-      const url = projectId ? `/api/editorial/projects/${projectId}` : "/api/editorial/projects";
-      const res = await fetch(url, {
-        method: projectId ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(data),
-      });
-      if (!res.ok) throw new Error("Failed to save");
-      return res.json();
-    },
+    mutationFn: () => draft.save(),
     onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/editorial/projects"] });
-      queryClient.invalidateQueries({ queryKey: [`/api/editorial/projects/${projectId}/revisions`] });
       toast({ title: "Saved" });
       if (!projectId) setLocation(`/admin/editorial/projects/${data.id}`);
-      else setFormData(prev => ({ ...prev, readingTime: data.readingTime, wordCount: data.wordCount, slug: data.slug || prev.slug }));
     },
-    onError: () => toast({ title: "Save failed", variant: "destructive" }),
+    onError: failed("Not saved"),
   });
 
   const publishMutation = useMutation({
     mutationFn: async () => {
-      const res = await fetch(`/api/editorial/projects/${projectId}/publish`, { method: "POST", credentials: "include" });
-      if (!res.ok) throw new Error("Publish failed");
-      return res.json();
+      await draft.save();
+      await staffApi("POST", `/api/editorial/projects/${projectId}/publish`);
+      await draft.reload();
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/editorial/projects/${projectId}`] });
-      toast({ title: "Published and live" });
-    },
+    onSuccess: () => toast({ title: "Published and live" }),
+    onError: failed("Not published"),
   });
 
   const statusMutation = useMutation({
-    mutationFn: async (newStatus: string) => {
-      const res = await fetch(`/api/editorial/projects/${projectId}/status`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ status: newStatus }),
-      });
-      if (!res.ok) throw new Error("Status update failed");
-      return res.json();
-    },
+    mutationFn: ({ status, feedback }: { status: string; feedback?: string }) => draft.transition(status, feedback),
     onSuccess: (data) => {
-      updateForm({ status: data.status });
-      queryClient.invalidateQueries({ queryKey: [`/api/editorial/projects/${projectId}`] });
-      queryClient.invalidateQueries({ queryKey: ["/api/editorial/projects"] });
-      toast({ title: `→ ${statusConfig[data.status]?.label}` });
+      setFeedbackText(null);
+      toast({ title: `→ ${STATUS_META[data.status as WorkflowStatus]?.label}` });
     },
+    onError: failed("Status not changed"),
   });
+  const move = (status: string) => statusMutation.mutate({ status });
 
   // ── Webscraper fetch ──────────────────────────────────────────────────────
 
@@ -1120,105 +1082,74 @@ export default function EditorialProjectEditor() {
     if (!formData.title?.trim()) {
       toast({ title: "Title required", variant: "destructive" }); return;
     }
-    saveMutation.mutate(formData);
+    saveMutation.mutate();
   };
-
-  // ── Request review (editor-only) ─────────────────────────────────────────
-
-  const requestReviewMutation = useMutation({
-    mutationFn: async () => {
-      const note = `\n\n⚑ Review requested by ${whoami?.user ?? "editor"} on ${new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}`;
-      const res = await fetch(`/api/editorial/projects/${projectId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ editorialNotes: (formData.editorialNotes || "") + note }),
-      });
-      if (!res.ok) throw new Error("Request failed");
-      return res.json();
-    },
-    onSuccess: () => toast({ title: "Review requested", description: "Admin has been flagged to review and publish this piece." }),
-    onError: () => toast({ title: "Request failed", variant: "destructive" }),
-  });
+  /** For the media tab, which saves as soon as an image changes. */
+  const saveQuietly = () => { if (projectId) draft.save().catch(failed("Not saved")); };
 
   // ── Status action bar ─────────────────────────────────────────────────────
 
-  function StatusActionBar() {
-    const status = formData.status as string;
+  function statusActions() {
+    const status = formData.status as WorkflowStatus;
     const busy = statusMutation.isPending || saveMutation.isPending;
+    const meta = STATUS_META[status];
+    if (!projectId || !meta) return null;
 
-    const bars: Record<string, React.ReactNode> = {
-      planning: (
-        <div className="flex items-center gap-3 px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg">
-          <Circle className="w-3.5 h-3.5 text-gray-400" />
-          <span className="font-mono text-xs text-gray-500 flex-1">Planning — not started yet</span>
-          <Button size="sm" onClick={() => statusMutation.mutate("in-progress")} disabled={busy}
-            className="font-mono text-xs bg-blue-600 hover:bg-blue-700 h-7 px-3">
-            <Play className="w-3 h-3 mr-1.5" />Start Working
-          </Button>
-        </div>
-      ),
-      "in-progress": (
-        <div className="flex items-center gap-3 px-4 py-2.5 bg-blue-50 border border-blue-200 rounded-lg">
-          <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-          <span className="font-mono text-xs text-blue-700 flex-1">In progress</span>
-          <Button size="sm" variant="outline" onClick={() => statusMutation.mutate("planning")} disabled={busy}
-            className="font-mono text-xs h-7 px-3 border-blue-200 text-blue-600">Back</Button>
-          <Button size="sm" onClick={() => statusMutation.mutate("copy-edit")} disabled={busy}
-            className="font-mono text-xs bg-orange-500 hover:bg-orange-600 h-7 px-3">
-            Send to Copy Edit
-          </Button>
-        </div>
-      ),
-      "copy-edit": (
-        <div className="flex items-center gap-3 px-4 py-2.5 bg-orange-50 border border-orange-200 rounded-lg flex-wrap gap-y-2">
-          <AlertTriangle className="w-3.5 h-3.5 text-orange-500" />
-          <span className="font-mono text-xs text-orange-700 flex-1">Copy edit stage</span>
-          <Input
-            value={formData.copyEditedBy || ""}
-            onChange={e => updateForm({ copyEditedBy: e.target.value })}
-            placeholder="Copy editor name"
-            className="font-mono text-xs h-7 w-36 px-2"
-          />
-          <Button size="sm" variant="outline" onClick={() => statusMutation.mutate("in-progress")} disabled={busy}
-            className="font-mono text-xs h-7 px-3 border-orange-200 text-orange-600">Back to Draft</Button>
-          <Button size="sm" onClick={() => { saveMutation.mutateAsync(formData).then(() => statusMutation.mutate("ready")).catch(() => {}); }} disabled={busy}
-            className="font-mono text-xs bg-green-600 hover:bg-green-700 h-7 px-3">
-            <CheckCheck className="w-3 h-3 mr-1.5" />Copy Edit Done
-          </Button>
-        </div>
-      ),
-      ready: (
-        <div className="flex items-center gap-3 px-4 py-2.5 bg-green-50 border border-green-200 rounded-lg">
-          <CheckCheck className="w-3.5 h-3.5 text-green-600" />
-          <span className="font-mono text-xs text-green-700 flex-1">Ready for review</span>
-          <Button size="sm" variant="outline" onClick={() => statusMutation.mutate("in-progress")} disabled={busy}
-            className="font-mono text-xs h-7 px-3 border-green-200 text-green-700">Back to Draft</Button>
-          {userRole === "admin" ? (
-            <Button size="sm" onClick={() => publishMutation.mutate()} disabled={publishMutation.isPending}
-              className="font-mono text-xs bg-navy hover:bg-navy/90 h-7 px-3">
-              <Send className="w-3 h-3 mr-1.5" />Publish
-            </Button>
-          ) : (
-            <Button size="sm" onClick={() => requestReviewMutation.mutate()} disabled={requestReviewMutation.isPending}
-              className="font-mono text-xs bg-amber-500 hover:bg-amber-600 h-7 px-3">
-              <Bell className="w-3 h-3 mr-1.5" />Request Admin Review
-            </Button>
-          )}
-        </div>
-      ),
-      published: (
-        <div className="flex items-center gap-3 px-4 py-2.5 bg-purple-50 border border-purple-200 rounded-lg">
-          <Send className="w-3.5 h-3.5 text-purple-600" />
-          <span className="font-mono text-xs text-purple-700 flex-1">Published and live</span>
-          {formData.viewCount !== undefined && (
-            <span className="font-mono text-[10px] text-purple-500">{formData.viewCount} views</span>
-          )}
-        </div>
-      ),
+    const action = (label: string, onClick: () => void, primary = false) => (
+      <Button key={label} size="sm" variant={primary ? "default" : "outline"} onClick={onClick} disabled={busy}
+        className={`font-mono text-xs h-7 px-3 ${primary ? "bg-navy hover:bg-navy/90" : "bg-white"}`}>
+        {label}
+      </Button>
+    );
+    const askForChanges = () => setFeedbackText("");
+
+    const actions: Partial<Record<WorkflowStatus, React.ReactNode[]>> = {
+      planning: [action("Start working", () => move("in-progress"), true)],
+      "in-progress": [action("Send for review", () => move("in-review")), action("Send to copy edit", () => move("copy-edit"), true)],
+      "changes-requested": [action("Back in progress", () => move("in-progress")), action("Send for review", () => move("in-review"), true)],
+      "in-review": [action("Request changes", askForChanges), action("Accept for copy edit", () => move("copy-edit"), true)],
+      "copy-edit": [action("Request changes", askForChanges), action("Copy edit done", () => move("ready"), true)],
+      ready: [
+        action("Request changes", askForChanges),
+        action("Back to copy edit", () => move("copy-edit")),
+        ...(userRole === "admin" ? [action("Publish now", () => publishMutation.mutate(), true)] : []),
+      ],
+    };
+    const hint: Partial<Record<WorkflowStatus, string>> = {
+      "in-review": "Waiting for your review",
+      "changes-requested": "With the writer",
+      ready: formData.scheduledAt
+        ? `Publishes ${formatStationTime(formData.scheduledAt)}`
+        : "Ready. Set a publish time under Settings, or an administrator can publish now",
+      published: "Published and live. Saving a change updates the public article",
+      featured: "Featured and live. Saving a change updates the public article",
     };
 
-    return bars[status] ?? null;
+    return (
+      <div data-testid="status-bar" className="mb-6 px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg space-y-2">
+        <div className="flex items-center gap-3 flex-wrap gap-y-2">
+          <span className={`w-2 h-2 rounded-full ${meta.dot}`} />
+          <span className="font-mono text-xs text-gray-700 flex-1">
+            <strong>{meta.label}</strong>{hint[status] ? ` · ${hint[status]}` : ""}
+            {formData.copyEditedBy && ["ready", "published", "featured"].includes(status) && ` · copy edited by ${formData.copyEditedBy}`}
+          </span>
+          {actions[status]}
+        </div>
+        {feedbackText !== null && (
+          <div className="space-y-2">
+            <Textarea autoFocus value={feedbackText} onChange={e => setFeedbackText(e.target.value)}
+              placeholder="What needs to change? The writer sees this; readers never do." rows={3} className="bg-white text-sm" />
+            <div className="flex gap-2 justify-end">
+              <Button size="sm" variant="ghost" onClick={() => setFeedbackText(null)} className="h-7 text-xs">Cancel</Button>
+              <Button size="sm" disabled={busy || !feedbackText.trim()} className="h-7 text-xs bg-navy"
+                onClick={() => statusMutation.mutate({ status: "changes-requested", feedback: feedbackText })}>
+                Send back to writer
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
   }
 
   if (isLoading) {
@@ -1251,6 +1182,7 @@ export default function EditorialProjectEditor() {
             </Button>
           )}
           <Button variant="outline" onClick={() => setLocation("/admin/editorial/projects")}>Cancel</Button>
+          {draft.dirty && <span data-testid="unsaved" className="font-mono text-xs text-amber-600">Unsaved changes</span>}
           <Button onClick={handleSave} disabled={saveMutation.isPending} className="bg-navy hover:bg-navy/90">
             <Save className="w-4 h-4 mr-2" />
             {saveMutation.isPending ? "Saving…" : "Save"}
@@ -1262,7 +1194,9 @@ export default function EditorialProjectEditor() {
         <PreviewModal project={formData} open={showPreview} onClose={() => setShowPreview(false)} />
       )}
 
-      <div className="mb-6"><StatusActionBar /></div>
+      <DraftNotices draft={draft} />
+      {statusActions()}
+      <FeedbackList feedback={formData.reviewFeedback} />
 
       <Tabs defaultValue="content" className="w-full">
         <TabsList>
@@ -1286,8 +1220,8 @@ export default function EditorialProjectEditor() {
                     <CardDescription>{projectTypeConfig[formData.type as ProjectType]?.label}</CardDescription>
                   </div>
                 </div>
-                <Badge className={statusConfig[formData.status as string]?.color}>
-                  {statusConfig[formData.status as string]?.label}
+                <Badge className={STATUS_META[formData.status as WorkflowStatus]?.chip}>
+                  {STATUS_META[formData.status as WorkflowStatus]?.label}
                 </Badge>
               </div>
             </CardHeader>
@@ -1316,7 +1250,7 @@ export default function EditorialProjectEditor() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <Label className="font-mono text-xs">Primary Author</Label>
-                  <Input value={formData.author || formData.assignedTo || ""}
+                  <Input value={formData.author || ""}
                     onChange={e => updateForm({ author: e.target.value })}
                     placeholder="Author name" className="mt-1" />
                 </div>
@@ -1437,7 +1371,7 @@ export default function EditorialProjectEditor() {
               {!useExternalLink && (
                 <div>
                   <Label>Content</Label>
-                  <RichTextEditor content={formData.content || ""} onChange={json => updateForm({ content: json })} projectId={project?.id ?? null} />
+                  <RichTextEditor key={draft.editorKey} content={formData.content || ""} onChange={json => updateForm({ content: json })} projectId={projectId} />
                 </div>
               )}
               {useExternalLink && (
@@ -1449,7 +1383,7 @@ export default function EditorialProjectEditor() {
 
               {/* Editorial notes */}
               <div className="border border-amber-200 bg-amber-50 rounded-lg p-4">
-                <Label className="font-mono text-xs text-amber-700">Internal Editorial Notes <span className="font-normal">(admin-only, never shown publicly)</span></Label>
+                <Label className="font-mono text-xs text-amber-700">Internal Editorial Notes <span className="font-normal">(editors only, never shown to writers or readers)</span></Label>
                 <Textarea
                   value={formData.editorialNotes || ""}
                   onChange={e => updateForm({ editorialNotes: e.target.value })}
@@ -1484,11 +1418,12 @@ export default function EditorialProjectEditor() {
                 </div>
                 <div>
                   <Label>Workflow Status</Label>
-                  <Select value={formData.status} onValueChange={v => updateForm({ status: v as WorkflowStatus })}>
+                  <Select value={formData.status} disabled={!projectId}
+                    onValueChange={v => v === "changes-requested" ? setFeedbackText("") : move(v)}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      {Object.entries(statusConfig).map(([value, cfg]) => (
-                        <SelectItem key={value} value={value}>{cfg.label}</SelectItem>
+                      {STATUSES.filter(v => v === formData.status || !transitionError(userRole, formData.status!, v)).map(v => (
+                        <SelectItem key={v} value={v}>{STATUS_META[v].label}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
@@ -1498,7 +1433,16 @@ export default function EditorialProjectEditor() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <Label>Assigned To</Label>
-                  <Input value={formData.assignedTo || ""} onChange={e => updateForm({ assignedTo: e.target.value })} placeholder="Team member" />
+                  <select data-testid="assignee" className="w-full h-10 border border-gray-200 rounded-md px-2 text-sm bg-white"
+                    value={formData.assigneeId ?? (formData.assignedTo ? "legacy" : "")}
+                    onChange={e => {
+                      const person = people.find(p => p.id === Number(e.target.value));
+                      updateForm({ assigneeId: person?.id ?? null, assignedTo: person?.username ?? "" });
+                    }}>
+                    <option value="">Unassigned</option>
+                    {!formData.assigneeId && formData.assignedTo && <option value="legacy">{formData.assignedTo} (no account)</option>}
+                    {people.map(p => <option key={p.id} value={p.id}>{p.displayName} · {p.role}</option>)}
+                  </select>
                 </div>
                 <div>
                   <Label>Due Date</Label>
@@ -1559,7 +1503,7 @@ export default function EditorialProjectEditor() {
             onCoverChange={url => updateForm({ coverImage: url })}
             onGalleryChange={imgs => updateForm({ images: imgs })}
             onCaptionsChange={caps => updateForm({ imageCaptions: caps })}
-            onSave={() => saveMutation.mutate(formData)}
+            onSave={saveQuietly}
           />
         </TabsContent>
 
@@ -1610,7 +1554,8 @@ export default function EditorialProjectEditor() {
           <TabsContent value="revisions" className="space-y-4">
             <RevisionsTab
               projectId={projectId}
-              onRestore={() => queryClient.invalidateQueries({ queryKey: [`/api/editorial/projects/${projectId}`] })}
+              beforeRestore={() => draft.save()}
+              onRestore={() => draft.reload()}
             />
           </TabsContent>
         )}

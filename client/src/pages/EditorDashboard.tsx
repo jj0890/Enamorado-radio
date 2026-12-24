@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import ContentCalendar from "@/components/editorial/ContentCalendar";
+import { STATUS_META, type WorkflowStatus } from "@shared/workflow";
 import {
   Music,
   Disc,
@@ -37,6 +38,8 @@ interface EditorialProject {
   assignedTo?: string;
   updatedAt: string;
   dueDate?: string;
+  author?: string;
+  submittedAt?: string;
 }
 
 const TYPE_ICON: Record<string, React.ElementType> = {
@@ -46,15 +49,8 @@ const TYPE_ICON: Record<string, React.ElementType> = {
   'community-spotlight': FileText,
 };
 
-const STATUS_CONFIG: Record<string, { label: string; color: string; dot: string }> = {
-  planning:    { label: 'Planning',    color: 'bg-gray-100 text-gray-600',    dot: 'bg-gray-400' },
-  'in-progress': { label: 'In Progress', color: 'bg-blue-50 text-blue-700',   dot: 'bg-blue-500' },
-  ready:       { label: 'Ready',       color: 'bg-green-50 text-green-700',   dot: 'bg-green-500' },
-  published:   { label: 'Published',   color: 'bg-purple-50 text-purple-700', dot: 'bg-purple-500' },
-  featured:    { label: 'Featured',    color: 'bg-yellow-50 text-yellow-700', dot: 'bg-yellow-500' },
-};
-
-const SECTION_ORDER = ['in-progress', 'planning', 'ready', 'published'];
+// Everything waiting on an editor comes first
+const SECTION_ORDER: WorkflowStatus[] = ['in-review', 'copy-edit', 'changes-requested', 'in-progress', 'planning', 'ready', 'published', 'featured'];
 
 export default function EditorDashboard({ onLogout, currentUser }: EditorDashboardProps) {
   const [view, setView] = useState<"my-work" | "calendar">("my-work");
@@ -91,6 +87,11 @@ export default function EditorDashboard({ onLogout, currentUser }: EditorDashboa
 
   const activeCount = myProjects.filter(p => p.status === 'in-progress').length;
   const needsAttention = myProjects.filter(p => p.status === 'planning').length;
+
+  // Anyone's work that is waiting for an editor, longest wait first
+  const queue = allProjects
+    .filter(p => p.status === 'in-review' || p.status === 'copy-edit')
+    .sort((a, b) => (a.submittedAt || a.updatedAt).localeCompare(b.submittedAt || b.updatedAt));
 
   const queueItems = [
     { title: 'Mix Submissions', icon: Music, href: '/admin/mix-submissions', count: stats?.pendingMixes || 0, color: 'text-purple-500', bg: 'bg-purple-50' },
@@ -131,6 +132,9 @@ export default function EditorDashboard({ onLogout, currentUser }: EditorDashboa
                 All Projects
               </Button>
             </Link>
+            <Button asChild variant="ghost" size="sm" className="font-mono text-xs">
+              <Link href="/admin/account">My account</Link>
+            </Button>
             <Button variant="ghost" size="sm" onClick={onLogout} className="font-mono text-xs gap-1.5">
               <LogOut className="w-3.5 h-3.5" />
               Logout
@@ -171,6 +175,28 @@ export default function EditorDashboard({ onLogout, currentUser }: EditorDashboa
           </div>
         </div>
 
+        {/* Review queue */}
+        <section data-testid="review-queue">
+          <h2 className="font-mono text-xs uppercase tracking-widest text-gray-500 mb-3">Waiting for an editor ({queue.length})</h2>
+          {queue.length === 0 ? (
+            <p className="font-mono text-xs text-gray-400 border border-dashed border-gray-200 rounded-xl p-4">Nothing is waiting.</p>
+          ) : (
+            <ul className="space-y-2">
+              {queue.map(p => (
+                <li key={p.id}>
+                  <Link href={`/admin/editorial/projects/${p.id}`}>
+                    <div className="flex items-center gap-3 px-5 py-3 bg-white border border-amber-200 rounded-xl hover:border-navy cursor-pointer">
+                      <span className="flex-1 min-w-0 truncate font-mono text-sm font-semibold">{p.title}</span>
+                      <span className="font-mono text-[11px] text-gray-500">{p.author || p.assignedTo || "Unassigned"}</span>
+                      <span className={`font-mono text-[10px] px-2 py-0.5 rounded-full ${STATUS_META[p.status as WorkflowStatus].chip}`}>{STATUS_META[p.status as WorkflowStatus].label}</span>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
         {/* My Projects — grouped by status */}
         {projectsLoading ? (
           <div className="space-y-2">
@@ -187,7 +213,7 @@ export default function EditorDashboard({ onLogout, currentUser }: EditorDashboa
             {SECTION_ORDER.map(status => {
               const projects = grouped[status];
               if (!projects || projects.length === 0) return null;
-              const cfg = STATUS_CONFIG[status];
+              const cfg = STATUS_META[status];
               return (
                 <div key={status}>
                   <div className="flex items-center gap-2 mb-3">
@@ -217,7 +243,7 @@ export default function EditorDashboard({ onLogout, currentUser }: EditorDashboa
                                   due {new Date(project.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                                 </span>
                               )}
-                              <span className={`font-mono text-[10px] px-2 py-0.5 rounded-full ${cfg.color}`}>{cfg.label}</span>
+                              <span className={`font-mono text-[10px] px-2 py-0.5 rounded-full ${cfg.chip}`}>{cfg.label}</span>
                               <ArrowRight className="w-3.5 h-3.5 text-gray-300 group-hover:text-navy transition-colors" />
                             </div>
                           </div>

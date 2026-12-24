@@ -46,9 +46,10 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { staffApi, whoamiQuery } from "@/lib/staffApi";
+import { STATUSES, STATUS_META, transitionError, type WorkflowStatus } from "@shared/workflow";
 
 type ProjectType = "photoshoot" | "interview" | "essay" | "community-spotlight";
-type WorkflowStatus = "planning" | "in-progress" | "ready" | "published" | "featured";
 
 interface EditorialProject {
   id: number;
@@ -57,6 +58,8 @@ interface EditorialProject {
   status: WorkflowStatus;
   description: string;
   assignedTo?: string;
+  author?: string;
+  version: number;
   dueDate?: string;
   createdAt: string;
   updatedAt: string;
@@ -73,14 +76,6 @@ const projectTypeConfig = {
   "community-spotlight": { label: "Community Spotlight", icon: Users, color: "bg-orange-500" },
 };
 
-const statusConfig = {
-  planning: { label: "Planning", color: "bg-gray-500" },
-  "in-progress": { label: "In Progress", color: "bg-yellow-500" },
-  ready: { label: "Ready", color: "bg-blue-500" },
-  published: { label: "Published", color: "bg-green-500" },
-  featured: { label: "Featured", color: "bg-purple-500" },
-};
-
 export default function EditorialProjects() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [filterStatus, setFilterStatus] = useState<WorkflowStatus | "all">("all");
@@ -93,8 +88,14 @@ export default function EditorialProjects() {
     title: "",
     type: "essay" as ProjectType,
     description: "",
-    assignedTo: "",
+    assigneeId: "",
     dueDate: "",
+  });
+
+  const { data: me } = useQuery(whoamiQuery);
+  const { data: people = [] } = useQuery<{ id: number; username: string; displayName: string; role: string }[]>({
+    queryKey: ["/api/staff/assignable"],
+    queryFn: () => staffApi("GET", "/api/staff/assignable"),
   });
 
   // Fetch projects
@@ -106,19 +107,12 @@ export default function EditorialProjects() {
   // Create project mutation
   const createProjectMutation = useMutation({
     mutationFn: async (project: typeof newProject) => {
-      const response = await fetch("/api/editorial/projects", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(project),
-      });
-      if (!response.ok) throw new Error("Failed to create project");
-      return response.json();
+      return staffApi("POST", "/api/editorial/projects", { ...project, assigneeId: Number(project.assigneeId) || null });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/editorial/projects"] });
       setDialogOpen(false);
-      setNewProject({ title: "", type: "essay", description: "", assignedTo: "", dueDate: "" });
+      setNewProject({ title: "", type: "essay", description: "", assigneeId: "", dueDate: "" });
       toast({
         title: "Project created",
         description: "Editorial project has been created successfully.",
@@ -128,15 +122,11 @@ export default function EditorialProjects() {
 
   // Update project status mutation
   const updateStatusMutation = useMutation({
-    mutationFn: async ({ id, status }: { id: number; status: WorkflowStatus }) => {
-      const response = await fetch(`/api/editorial/projects/${id}/status`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ status }),
-      });
-      if (!response.ok) throw new Error("Failed to update status");
-      return response.json();
+    mutationFn: ({ id, ...change }: { id: number; status: WorkflowStatus; version: number; feedback?: string }) =>
+      staffApi("PATCH", `/api/editorial/projects/${id}/status`, change),
+    onError: (e: Error) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/editorial/projects"] });
+      toast({ title: "Status not changed", description: e.message, variant: "destructive" });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/editorial/projects"] });
@@ -166,6 +156,15 @@ export default function EditorialProjects() {
     },
   });
 
+  const changeStatus = (project: EditorialProject, status: WorkflowStatus) => {
+    let feedback: string | undefined;
+    if (status === "changes-requested") {
+      feedback = window.prompt("What needs to change? The writer sees this; readers never do.")?.trim();
+      if (!feedback) return;
+    }
+    updateStatusMutation.mutate({ id: project.id, status, version: project.version, feedback });
+  };
+
   const handleCreateProject = () => {
     if (!newProject.title || !newProject.description) {
       toast({
@@ -186,13 +185,9 @@ export default function EditorialProjects() {
   });
 
   // Group by status for kanban view
-  const projectsByStatus = {
-    planning: filteredProjects.filter((p) => p.status === "planning"),
-    "in-progress": filteredProjects.filter((p) => p.status === "in-progress"),
-    ready: filteredProjects.filter((p) => p.status === "ready"),
-    published: filteredProjects.filter((p) => p.status === "published"),
-    featured: filteredProjects.filter((p) => p.status === "featured"),
-  };
+  const projectsByStatus = STATUSES.map(
+    (status) => [status, filteredProjects.filter((p) => p.status === status)] as const,
+  );
 
   return (
     <AdminShell
@@ -262,11 +257,12 @@ export default function EditorialProjects() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm font-medium mb-2 block">Assigned To (Optional)</label>
-                  <Input
-                    placeholder="Team member name"
-                    value={newProject.assignedTo}
-                    onChange={(e) => setNewProject({ ...newProject, assignedTo: e.target.value })}
-                  />
+                  <select className="w-full h-10 border border-gray-200 rounded-md px-2 text-sm bg-white"
+                    value={newProject.assigneeId}
+                    onChange={(e) => setNewProject({ ...newProject, assigneeId: e.target.value })}>
+                    <option value="">Unassigned</option>
+                    {people.map(p => <option key={p.id} value={p.id}>{p.displayName} · {p.role}</option>)}
+                  </select>
                 </div>
                 <div>
                   <label className="text-sm font-medium mb-2 block">Due Date (Optional)</label>
@@ -302,9 +298,9 @@ export default function EditorialProjects() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Statuses</SelectItem>
-            {Object.entries(statusConfig).map(([value, config]) => (
+            {STATUSES.map((value) => (
               <SelectItem key={value} value={value}>
-                {config.label}
+                {STATUS_META[value].label}
               </SelectItem>
             ))}
           </SelectContent>
@@ -331,13 +327,13 @@ export default function EditorialProjects() {
           <p className="text-gray-500">Loading projects...</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
-          {Object.entries(projectsByStatus).map(([status, statusProjects]) => (
-            <div key={status} className="flex flex-col">
+        <div className="flex gap-4 overflow-x-auto pb-4">
+          {projectsByStatus.map(([status, statusProjects]) => (
+            <div key={status} data-testid={`column-${status}`} className="flex flex-col w-60 shrink-0">
               <div className="mb-3">
                 <h3 className="font-semibold text-sm flex items-center gap-2">
-                  <span className={`w-2 h-2 rounded-full ${statusConfig[status as WorkflowStatus].color}`} />
-                  {statusConfig[status as WorkflowStatus].label}
+                  <span className={`w-2 h-2 rounded-full ${STATUS_META[status].dot}`} />
+                  {STATUS_META[status].label}
                   <Badge variant="secondary" className="ml-auto">
                     {statusProjects.length}
                   </Badge>
@@ -389,25 +385,21 @@ export default function EditorialProjects() {
                               Edit
                             </Button>
                           </Link>
-                          {status !== "featured" && (
-                            <Select
-                              value={project.status}
-                              onValueChange={(value) =>
-                                updateStatusMutation.mutate({ id: project.id, status: value as WorkflowStatus })
-                              }
-                            >
-                              <SelectTrigger className="h-7 text-xs flex-1">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {Object.entries(statusConfig).map(([value, config]) => (
-                                  <SelectItem key={value} value={value}>
-                                    {config.label}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          )}
+                          <Select
+                            value={project.status}
+                            onValueChange={(value) => changeStatus(project, value as WorkflowStatus)}
+                          >
+                            <SelectTrigger className="h-7 text-xs flex-1">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {STATUSES.filter((value) => value === project.status || !transitionError(me?.role ?? "editor", project.status, value)).map((value) => (
+                                <SelectItem key={value} value={value}>
+                                  {STATUS_META[value].label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                           <Button
                             variant="ghost"
                             size="sm"

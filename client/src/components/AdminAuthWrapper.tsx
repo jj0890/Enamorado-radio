@@ -33,6 +33,8 @@ import EditorialMediaLibrary from "@/pages/admin/EditorialMediaLibrary";
 import AdminMagazineSubmissions from "@/pages/magazine-admin-submissions";
 import StaffAdmin from "@/pages/staff/StaffAdmin";
 import MyAccount from "@/pages/staff/MyAccount";
+import ContributorHome from "@/pages/staff/ContributorHome";
+import ContributorEditor from "@/pages/staff/ContributorEditor";
 import { useLocation, Link } from "wouter";
 import { ShieldAlert } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -175,9 +177,11 @@ export default function AdminAuthWrapper() {
 
     if (normalizedPath === '/admin/account') return <MyAccount />;
 
-    // Contributors and viewers never see the newsroom or station screens
+    // Contributors never see the newsroom or station screens
     if (authData?.role !== 'admin' && authData?.role !== 'editor') {
-      return <MyAccount />;
+      return /^\/admin\/editorial\/projects\/\d+$/.test(normalizedPath)
+        ? <ContributorEditor />
+        : <ContributorHome onLogout={handleLogout} />;
     }
     
     if (isAdminOnlyRoute && !isAdmin) {
