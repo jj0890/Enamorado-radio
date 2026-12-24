@@ -36,7 +36,7 @@ export default function ContributorHome({ onLogout }: { onLogout: () => void }) 
   });
 
   return (
-    <main className="min-h-screen bg-[#FEFCF9]">
+    <main className="min-h-screen bg-[#FEFCF9] pb-44">
       <header className="bg-white border-b border-gray-200">
         <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
           <span className="font-mono font-bold text-navy tracking-wider">ENAMORADO · WRITING</span>

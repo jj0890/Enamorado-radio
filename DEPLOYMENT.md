@@ -56,9 +56,16 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
   ```
   On first boot the app creates one administrator from `ADMIN_USER`/`ADMIN_PASS` (in production it
   creates none if `ADMIN_PASS` is empty). Everyone else is invited from **Admin → Staff**.
-- **Upgrading an existing database for staff accounts:** run `npm run db:push` before starting the new
-  code, or nobody can sign in. It only adds columns to `admins` and a `staff_tokens` table. Back up
-  first, or rehearse on a Neon branch, and read what drizzle-kit proposes before accepting it.
+- **Upgrading an existing database:** run this before starting the new code, or nobody can sign in
+  and articles will not load. It creates missing tables and adds missing columns, in one transaction,
+  and never alters or drops anything. Back up first, or rehearse on a Neon branch.
+  ```bash
+  npm run db:upgrade -- --dry-run
+  npm run db:upgrade
+  ```
+  Use it instead of `db:push` here: `db:push` can propose unrelated changes, and on newer Postgres
+  versions *(seen on 19 beta)* it fails while still exiting successfully. Existing articles keep their
+  typed assignee names; an editor can attach an account to each when convenient.
 - **Legacy data:** two one-time imports for records that predate the database. Neither runs
   automatically, and both are safe to re-run.
   - `npm run db:import-local` copies episode submissions and album data from `./data/*.json`. **Run it

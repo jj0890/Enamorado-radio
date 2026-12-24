@@ -448,29 +448,6 @@ function SeoTab({ formData, onChange, onFetchFromUrl, isScraping, isAdmin }: Seo
           </div>
         </CardContent>
       </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2"><Clock className="w-4 h-4" /> Schedule</CardTitle>
-          <CardDescription>Set a future publish time — status must reach "ready" first</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div>
-            <Label className="font-mono text-xs">Scheduled publish (Central Time)</Label>
-            <Input
-              type="datetime-local"
-              value={formData.scheduledAt ? isoToStationLocal(formData.scheduledAt) : ""}
-              onChange={e => onChange({ scheduledAt: e.target.value ? stationLocalToIso(e.target.value) : null })}
-              className="font-mono text-sm mt-1"
-            />
-          </div>
-          {formData.scheduledAt && (
-            <p className="font-mono text-xs text-blue-600">
-              Scheduled for {formatStationTime(formData.scheduledAt)}
-            </p>
-          )}
-        </CardContent>
-      </Card>
     </div>
   );
 }
@@ -1489,6 +1466,28 @@ export default function EditorialProjectEditor() {
                   </div>
                 ))}
               </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><Clock className="w-4 h-4" /> Schedule</CardTitle>
+              <CardDescription>Set a future publish time — status must reach "ready" first</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div>
+                <Label className="font-mono text-xs">Scheduled publish (Central Time)</Label>
+                <Input
+                  type="datetime-local"
+                  value={formData.scheduledAt ? isoToStationLocal(formData.scheduledAt) : ""}
+                  onChange={e => updateForm({ scheduledAt: e.target.value ? stationLocalToIso(e.target.value) : null })}
+                  className="font-mono text-sm mt-1"
+                />
+              </div>
+              {formData.scheduledAt && (
+                <p className="font-mono text-xs text-blue-600">
+                  Scheduled for {formatStationTime(formData.scheduledAt)}
+                </p>
+              )}
             </CardContent>
           </Card>
         </TabsContent>

@@ -58,18 +58,18 @@ export default function ContributorEditor() {
   );
 
   return (
-    <main className="min-h-screen bg-[#FEFCF9]">
+    <main className="min-h-screen bg-[#FEFCF9] pb-44">
       <header className="sticky top-0 z-30 bg-white border-b border-gray-200">
-        <div className="max-w-3xl mx-auto px-4 h-14 flex items-center gap-2">
-          <Link href="/admin"><span className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-navy cursor-pointer"><ArrowLeft className="w-4 h-4" /> Your work</span></Link>
-          <span className={`ml-2 text-xs px-2 py-0.5 rounded-full ${STATUS_META[status]?.chip}`}>{STATUS_META[status]?.label}</span>
+        <div className="max-w-3xl mx-auto px-4 py-2 min-h-14 flex flex-wrap items-center gap-2">
+          <Link href="/admin"><span className="inline-flex items-center gap-1 text-sm text-gray-500 whitespace-nowrap hover:text-navy cursor-pointer"><ArrowLeft className="w-4 h-4" /> Your work</span></Link>
+          <span className={`text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${STATUS_META[status]?.chip}`}>{STATUS_META[status]?.label}</span>
           <span className="flex-1" />
           {draft.dirty && <span data-testid="unsaved" className="text-xs text-amber-600">Unsaved changes</span>}
-          <Button size="sm" variant="ghost" onClick={() => setPreview(true)}><Eye className="w-4 h-4 mr-1" />Preview</Button>
+          <Button size="sm" variant="ghost" onClick={() => setPreview(true)} aria-label="Preview"><Eye className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">Preview</span></Button>
           {editable && (
             <>
-              <Button size="sm" variant="outline" onClick={() => save.mutate()} disabled={save.isPending || !draft.dirty}>
-                <Save className="w-4 h-4 mr-1" />{save.isPending ? "Saving…" : "Save"}
+              <Button size="sm" variant="outline" onClick={() => save.mutate()} disabled={save.isPending || !draft.dirty} aria-label="Save">
+                <Save className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">{save.isPending ? "Saving…" : "Save"}</span>
               </Button>
               <Button size="sm" className="bg-navy" onClick={() => move.mutate("in-review")} disabled={move.isPending || save.isPending}>
                 Send for review
