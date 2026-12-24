@@ -2220,7 +2220,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update current playback (admin control)
-  app.post("/api/current-playback", async (req, res) => {
+  app.post("/api/current-playback", requireRole('admin'), async (req, res) => {
     try {
       const { title, artist, artwork, mixId, trackUrl, isLive } = req.body;
       const playback = await storage.updateCurrentPlayback({
@@ -2484,7 +2484,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/radio/current-track", async (req, res) => {
+  app.post("/api/radio/current-track", requireRole('admin'), async (req, res) => {
     try {
       const validatedData = insertCurrentPlaybackSchema.parse(req.body);
       const playback = await storage.updateCurrentPlayback(validatedData);

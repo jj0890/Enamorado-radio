@@ -10,7 +10,10 @@ import type { AddressInfo } from "net";
 // are replaced, and no route handler is run.
 const h = vi.hoisted(() => ({ accounts: new Map<string, any>() }));
 vi.mock("../server/storage", () => ({
-  storage: { getAdminByUsername: async (name: string) => h.accounts.get(name) },
+  storage: {
+    getAdminByUsername: async (name: string) => h.accounts.get(name),
+    getCurrentPlayback: async () => ({ title: "Now playing" }),
+  },
 }));
 vi.mock("../server/db", () => ({ db: {} }));
 vi.mock("../server/azuracastService", () => ({
@@ -31,6 +34,8 @@ const ADMIN_WRITES = `
   post   /api/admin/radio/go-live
   post   /api/admin/radio/return-to-auto
   post   /api/admin/radio/skip
+  post   /api/current-playback
+  post   /api/radio/current-track
   post   /api/admin/danger/clear-pending-mixes
   post   /api/admin/danger/reset-approvals
   post   /api/admin/danger/clear-all-mixes
@@ -152,7 +157,7 @@ const EDITOR_WRITES = `
   patch  /api/issues/:id
 `;
 
-// Writes open to visitors: sign-in, submissions, likes and playback reporting
+// Writes open to visitors: sign-in, submissions, likes and view counts
 const PUBLIC_WRITES = `
   post /api/admin/login
   post /api/admin/logout
@@ -169,8 +174,6 @@ const PUBLIC_WRITES = `
   post /api/magazine/submit
   post /api/community-submissions
   post /api/editorial/projects/:id/view
-  post /api/current-playback
-  post /api/radio/current-track
 `;
 
 // Writes under the separate resident login
@@ -297,6 +300,18 @@ describe("write routes", () => {
         headers: { Cookie: `radio_admin=${encodeURIComponent(cookies.editor)}` },
       });
       expect(res.status, route).toBe(403);
+    }
+    await new Promise(r => server.close(r));
+  });
+
+  it("leave the matching playback reads open to visitors", async () => {
+    const server = http.createServer(app);
+    await new Promise<void>(r => server.listen(0, "127.0.0.1", () => r()));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    for (const path of ["/api/current-playback", "/api/radio/current-track"]) {
+      const res = await fetch(base + path);
+      expect(res.status, path).toBe(200);
+      expect((await res.json()).title).toBe("Now playing");
     }
     await new Promise(r => server.close(r));
   });
