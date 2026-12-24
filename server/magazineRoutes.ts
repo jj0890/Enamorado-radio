@@ -39,10 +39,11 @@ import {
 } from "@shared/schema";
 import { toPublicProject } from "./editorial/publicProject";
 import { eq, ne, desc, asc, and, isNull, like, or, sql, inArray } from "drizzle-orm";
+import { uploadsDir } from "./filePaths";
 
 // ── Upload config (mirrors existing webplayer multer setup) ──────────────────
 const upload = multer({
-  dest: path.join(process.cwd(), "uploads", "magazine"),
+  dest: path.resolve(uploadsDir, "magazine"),
   limits: { fileSize: 20 * 1024 * 1024 }, // 20MB
 });
 

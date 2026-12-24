@@ -18,7 +18,7 @@ Everything below marked *(verified)* was exercised in a disposable environment.
 ```bash
 npm ci
 npm run check      # type-check
-npm test           # 34 tests (+6 todo)
+npm test
 npm run build      # vite build (client) + esbuild (server) -> dist/
 npm start          # NODE_ENV=production node dist/index.js   (verified)
 ```
@@ -35,6 +35,7 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
 | `DATABASE_URL` | Postgres connection string (**Neon**, see §4) | Yes: boot fails without it |
 | `SESSION_SECRET` | HMAC key for admin/resident session cookies | Yes: set a long random value |
 | `ADMIN_USER`, `ADMIN_PASS` | First admin created on an empty DB | Yes for first boot |
+| `FILES_DIR` | Persistent folder for uploaded audio, artwork and avatars (see §5) | Yes in production |
 | `PORT` | Listen port | No |
 | `AZURACAST_BASE_URL`, `AZURACAST_API_KEY`, `AZURACAST_STATION_ID`, `AZURACAST_STATION`, `AZURACAST_STATION_SLUG` | Station API | For radio features |
 | `AZ_STREAM_URL` | Upstream MP3 stream the `/stream.mp3` proxy reads | Recommended |
@@ -55,20 +56,49 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
   ```
   On first boot the app creates initial staff accounts. Set `ADMIN_USER`/`ADMIN_PASS`, then review
   the account list and change or remove anything you did not create yourself.
-- **Legacy data:** `npx tsx server/seedFromJson.ts` imports the old JSON files (safe to re-run). It is
-  not run automatically.
+- **Legacy data:** two one-time imports for records that predate the database. Neither runs
+  automatically, and both are safe to re-run.
+  - `npm run db:import-local` copies episode submissions and album data from `./data/*.json`. **Run it
+    once, from the machine that holds the current JSON files, before relying on the database.** Until
+    then existing album data will not appear. It only adds rows and keeps their ids.
+    1. Back up the database, or better, rehearse on a copy of it (Neon can branch a database).
+    2. `npm run db:import-local -- --dry-run` reports what would happen and writes nothing.
+    3. `npm run db:import-local`. It is all or nothing: if the database already holds a different
+       record under an id, month or slug that the files use, it lists them and writes nothing.
+    4. Running it again adds nothing. To reverse a successful import, restore the backup, or delete
+       the ids it printed (list items and votes before the lists and albums they belong to).
+
+    Import **before** anyone adds albums on the database, otherwise ids can clash.
+  - `server/seedFromJson.ts` imports mixes, residents, episodes, settings and accounts. Review the
+    account list in the JSON file before running it.
 - **Ongoing schema changes:** there is no `migrations/` directory. Until the project adopts
   `drizzle-kit generate` + `migrate`, treat `db:push` as bootstrap-only and review diffs by hand.
 
 ## 5. Storage
 
-| Data | Where it must live |
-|------|--------------------|
+| Data | Where it lives |
+|------|----------------|
 | Articles, residents, accounts, episodes, mixes, settings | Postgres |
+| Resident episode submissions, album suggestions, votes, notes and lists, now-playing state | Postgres *(verified across a restart and a fresh clone)* |
+| Uploaded audio, artwork, avatars | `FILES_DIR` on a persistent volume *(submission and mix audio verified across a fresh clone)* |
 | Editorial photography | Cloudflare R2 |
 | Broadcast recordings | AzuraCast storage |
-| **Legacy file-backed data** (schedule submissions, song submissions, album suggestions/picks/votes, playback state) | `./data/*.json` on the app's disk, **lost on redeploy and unsafe with >1 instance** *(verified)*. Until migrated, run a **single instance with a persistent volume mounted at `./data`**, or accept the loss |
-| `./uploads` (legacy) | Persistent volume until moved to R2 |
+
+Inside `FILES_DIR`: `uploads/` (served at `/uploads`), `public/` (artwork and avatars),
+`submissions/` (resident audio awaiting review, never served) and `incoming/` (scratch).
+
+**Hosting setup:** attach a persistent volume (the examples use `/data`), set `FILES_DIR=/data`, and
+give the app user write access. Folders are created on first upload. Size it for audio: one upload
+can be up to 500 MB and nothing is deleted automatically.
+
+- With a volume, run **one instance**, or move files to object storage first. R2 is the natural home
+  for audio and artwork; only editorial images use it today.
+- Database rows store each file's full path, so keep `FILES_DIR` at the same path between
+  deployments.
+- `temp_audio/`, `/tmp` and `dist/` are disposable.
+- Files uploaded before `FILES_DIR` was set stay in the app folder. Copy `uploads/`, `public/artwork/`
+  and `public/avatars/` onto the volume and update stored paths before discarding that folder.
+- Resident audio submitted before this change went to `/tmp` and may already be gone.
 
 ## 6. External services
 
@@ -98,12 +128,21 @@ real backup.
 
 ## 9. Backups and restoration
 
-Not yet implemented. Minimum before launch:
-1. Postgres: enable the provider's point-in-time recovery or scheduled snapshots; **test a restore** into
-   a scratch database.
-2. R2: enable bucket versioning.
-3. AzuraCast: scheduled station backups.
-4. Keep a secrets inventory (names only) outside the repository.
+No automated backup exists. The file job in §8 is not one, and it does not include the database. Set
+these up on the host *(restore commands not yet exercised)*:
+
+1. **Postgres:** enable point-in-time recovery, and take a scheduled dump stored off the host:
+   ```bash
+   pg_dump "$DATABASE_URL" -Fc -f enamorado.dump
+   ```
+   Restore into an empty scratch database first and check it before touching the live one:
+   ```bash
+   pg_restore --no-owner -d "$SCRATCH_DATABASE_URL" enamorado.dump
+   ```
+2. **`FILES_DIR`:** snapshot the volume on the same schedule, so rows and files match.
+3. **R2:** enable bucket versioning.
+4. **AzuraCast:** scheduled station backups.
+5. Keep a secrets inventory (names only) outside the repository.
 
 ## 10. Rollback
 
@@ -129,7 +168,7 @@ Use a **private staging** deployment first, then promote.
 ## 12. Before a public launch
 
 - Complete the private pre-launch security checklist and rotate all credentials.
-- Move the remaining file-backed collections to the database.
+- Set up the backups in §9 and complete one test restore.
 - The database driver currently requires Neon.
 - The AzuraCast address needs a domain with HTTPS.
 - There is no migrations directory yet.

@@ -6,9 +6,10 @@ import { db } from './db';
 import { users, userProfiles, userAlbums, userContributions, insertUserContributionSchema } from '@shared/schema';
 import { eq, and, desc } from 'drizzle-orm';
 import { requireUser, requireModerator, optionalUser } from './userAuth';
+import { incomingDir, publicFilesDir } from "./filePaths";
 
 const router = Router();
-const upload = multer({ dest: '/tmp/avatars/', limits: { fileSize: 5 * 1024 * 1024 } });
+const upload = multer({ dest: incomingDir, limits: { fileSize: 5 * 1024 * 1024 } });
 
 // ─── /api/auth ────────────────────────────────────────────────────────────────
 // (signup/login/logout/me are registered directly in routes.ts)
@@ -45,7 +46,7 @@ router.post('/avatar', requireUser, upload.single('avatar'), async (req: Request
   if (!req.file) return res.status(400).json({ error: 'no file' });
 
   const ext = path.extname(req.file.originalname).toLowerCase() || '.jpg';
-  const dest = path.resolve('public', 'avatars', `pending_${userId}${ext}`);
+  const dest = path.resolve(publicFilesDir, 'avatars', `pending_${userId}${ext}`);
   await fs.mkdir(path.dirname(dest), { recursive: true });
   await fs.rename(req.file.path, dest);
 
@@ -188,8 +189,8 @@ router.post('/admin/avatars/:userId/approve', requireModerator, async (req: Requ
   if (profile.avatarUrl?.includes('pending_')) {
     const approved = profile.avatarUrl.replace('pending_', 'avatar_');
     await fs.rename(
-      path.resolve('public', profile.avatarUrl.slice(1)),
-      path.resolve('public', approved.slice(1))
+      path.resolve(publicFilesDir, profile.avatarUrl.slice(1)),
+      path.resolve(publicFilesDir, approved.slice(1))
     ).catch(() => {});
     await db.update(userProfiles).set({ avatarUrl: approved, avatarStatus: 'approved', updatedAt: new Date() })
       .where(eq(userProfiles.userId, Number(userId)));
