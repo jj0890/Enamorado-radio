@@ -119,8 +119,10 @@ export function registerMagazineRoutes(app: Express): void {
           .limit(30),
       ]);
 
+      // Interviews and spotlights also have a magazine entry: list each article once
+      const copies = new Set(projectRows.map((r) => r.magazineContentId).filter(Boolean));
       const items: EditorialItem[] = [
-        ...contentRows.map((r) => ({
+        ...contentRows.filter((r) => !copies.has(r.id)).map((r) => ({
           id: `mc-${r.id}`,
           kind: r.editorialCategory || r.templateType || "editorial",
           contentType: r.templateType ?? undefined,
@@ -201,8 +203,10 @@ export function registerMagazineRoutes(app: Express): void {
           .limit(10),
       ]);
 
+      // Interviews and spotlights also have a magazine entry: list each article once
+      const copies = new Set(projectRows.map((r) => r.magazineContentId).filter(Boolean));
       const items: EditorialItem[] = [
-        ...contentRows.map((r) => ({
+        ...contentRows.filter((r) => !copies.has(r.id)).map((r) => ({
           id: `mc-${r.id}`,
           kind: r.editorialCategory || r.templateType || "editorial",
           contentType: r.templateType ?? undefined,

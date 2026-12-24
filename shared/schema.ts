@@ -483,7 +483,7 @@ export const editorialProjects = pgTable("editorial_projects", {
   id: serial("id").primaryKey(),
   title: text("title").notNull(),
   type: text("type").notNull(), // photoshoot, interview, essay, community-spotlight
-  // status: planning → in-progress → copy-edit → ready → published → featured
+  // status: see shared/workflow.ts
   status: text("status").notNull().default("planning"),
   description: text("description"),
   content: text("content"), // HTML from rich text editor
@@ -523,7 +523,11 @@ export const editorialProjects = pgTable("editorial_projects", {
   featuredEmbed: jsonb("featured_embed"), // {type, url, title, artist, artwork, scraped}
 
   // Workflow
-  assignedTo: text("assigned_to"),
+  assignedTo: text("assigned_to"), // username; free text on projects assigned before accounts
+  assigneeId: integer("assignee_id"), // admins.id of the person responsible
+  version: integer("version").notNull().default(1), // refuses saves made from an older copy
+  submittedAt: timestamp("submitted_at"), // when last sent for review
+  reviewFeedback: jsonb("review_feedback"), // [{by, at, message}] shown to the writer, never to readers
   dueDate: timestamp("due_date"),
   tags: text("tags").array(),
 

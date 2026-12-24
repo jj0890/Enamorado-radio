@@ -103,7 +103,7 @@ export async function publishProjectNow(database: Database, projectId: number, n
 
   const [updated] = await database
     .update(editorialProjects)
-    .set({ status: "published", publishedAt: project.publishedAt ?? now, updatedAt: now })
+    .set({ status: "published", publishedAt: project.publishedAt ?? now, updatedAt: now, version: project.version + 1 })
     .where(eq(editorialProjects.id, projectId))
     .returning();
 
@@ -122,6 +122,7 @@ export async function publishDueProjects(database: Database, now = new Date()) {
       status: "published",
       publishedAt: sql`COALESCE(${editorialProjects.publishedAt}, ${now.toISOString()}::timestamp)`,
       updatedAt: now,
+      version: sql`${editorialProjects.version} + 1`,
     })
     .where(
       and(

@@ -10,20 +10,59 @@ import {
   magazineContent,
   contributors,
 } from "../shared/schema";
-import { eq, desc, sql, gte, lte, or } from "drizzle-orm";
+import { and, eq, desc, sql } from "drizzle-orm";
 // @ts-ignore
 import fetch from "node-fetch";
 import multer from "multer";
 import path from "path";
+import { uploadsDir } from "./filePaths";
 import { uploadToR2, isR2Configured } from "./storage/r2";
 import { notifyMediaUpload, notifyStatusChange } from "./notifications/discord";
 import { prepareArticleHtml, readingStats } from "../shared/sanitizeHtml";
 import { publishProjectNow, PublishBlockedError } from "./editorial/publishing";
 import { resolveScrapeTarget, BlockedUrlError } from "./editorial/scrapeTarget";
 import { toPublicProject } from "./editorial/publicProject";
+import { isEditor, isOwner, canSee, viewFor, pick, assignmentFor, WRITER_FIELDS } from "./editorial/access";
+import { syncMagazineCopy } from "./editorial/magazineCopy";
+import { isLive, isStatus, transitionError, writerCanEdit, type WorkflowStatus } from "../shared/workflow";
+import type { StaffSession } from "./adminAuth";
+import { randomUUID } from "crypto";
+import { mkdir, writeFile } from "fs/promises";
 
-// Fields that only dedicated endpoints may change (status gate, publishing, analytics)
-const SERVER_OWNED_FIELDS = ["id", "status", "publishedAt", "createdAt", "viewCount", "magazineContentId", "wordCount", "readingTime"];
+// Fields that only dedicated endpoints or the server itself may set
+const SERVER_OWNED_FIELDS = [
+  "id", "status", "publishedAt", "createdAt", "updatedAt", "viewCount", "magazineContentId", "wordCount", "readingTime",
+  "version", "submittedAt", "reviewFeedback", "copyEditedBy", "copyEditedAt",
+];
+const DATE_FIELDS = ["dueDate", "scheduledAt"];
+const STALE = "Someone else saved this article after you opened it";
+
+const actorOf = (req: Request) => (req as any).admin as StaffSession;
+
+/** Loads a project the person is allowed to see; answers 404 otherwise, so drafts aren't confirmed to exist. */
+async function visibleProject(req: Request, res: Response) {
+  const [project] = await db.select().from(editorialProjects).where(eq(editorialProjects.id, parseInt(req.params.id) || 0));
+  if (project && canSee(actorOf(req), project)) return project;
+  res.status(404).json({ error: "Project not found" });
+  return null;
+}
+
+/** Writes only if nobody else has written since `version` was read. */
+async function writeVersion(id: number, version: number, changes: Record<string, unknown>) {
+  const [updated] = await db.update(editorialProjects)
+    .set({ ...changes, version: version + 1, updatedAt: new Date() })
+    .where(and(eq(editorialProjects.id, id), eq(editorialProjects.version, version)))
+    .returning();
+  return updated;
+}
+
+async function staleResponse(req: Request, res: Response) {
+  const current = await visibleProject(req, res);
+  if (!current) return;
+  const [last] = await db.select({ savedBy: editorialRevisions.savedBy }).from(editorialRevisions)
+    .where(eq(editorialRevisions.projectId, current.id)).orderBy(desc(editorialRevisions.id)).limit(1);
+  return res.status(409).json({ error: STALE, savedBy: last?.savedBy ?? null, current: viewFor(actorOf(req), current) });
+}
 
 // Use memory storage — files go to R2, never touch disk
 const upload = multer({
@@ -39,49 +78,40 @@ const upload = multer({
   },
 });
 
+const hasBody = (content: string | null) => {
+  const prepared = prepareArticleHtml(content);
+  return prepared.ok && (/<img\s/i.test(prepared.html) || readingStats(prepared.html).wordCount! > 0);
+};
+
 export function registerEditorialRoutes(app: Express) {
   // =============================
   // EDITORIAL PROJECTS ENDPOINTS
   // =============================
 
-  // GET /api/editorial/projects - List all projects, drafts included (editor+).
-  // Public pages use /published, /spotlights and /content/:id instead.
-  app.get("/api/editorial/projects", requireRole("editor"), async (req: Request, res: Response) => {
+  // GET /api/editorial/projects - Editors see everything; contributors see their own work.
+  app.get("/api/editorial/projects", requireRole("contributor"), async (req: Request, res: Response) => {
     try {
       const { assignedTo, status } = req.query as { assignedTo?: string; status?: string };
+      const actor = actorOf(req);
 
-      let query = db.select().from(editorialProjects).$dynamic();
-
-      if (assignedTo) {
-        query = query.where(eq(editorialProjects.assignedTo, assignedTo));
-      }
-      if (status) {
-        query = query.where(eq(editorialProjects.status, status));
-      }
-
-      const projects = await query.orderBy(desc(editorialProjects.updatedAt));
-      res.json(projects);
+      const all = await db.select().from(editorialProjects).orderBy(desc(editorialProjects.updatedAt));
+      res.json(all
+        .filter(p => canSee(actor, p))
+        .filter(p => !assignedTo || p.assignedTo === assignedTo)
+        .filter(p => !status || p.status === status)
+        .map(p => viewFor(actor, p)));
     } catch (error) {
       console.error("Error fetching editorial projects:", error);
       res.status(500).json({ error: "Failed to fetch projects" });
     }
   });
 
-  // GET /api/editorial/projects/:id - Get single project, drafts included (editor+).
+  // GET /api/editorial/projects/:id - One project, drafts included, for its writer or an editor.
   // Public pages use /content/:id instead.
-  app.get("/api/editorial/projects/:id", requireRole("editor"), async (req: Request, res: Response) => {
+  app.get("/api/editorial/projects/:id", requireRole("contributor"), async (req: Request, res: Response) => {
     try {
-      const { id } = req.params;
-      const [project] = await db
-        .select()
-        .from(editorialProjects)
-        .where(eq(editorialProjects.id, parseInt(id)));
-
-      if (!project) {
-        return res.status(404).json({ error: "Project not found" });
-      }
-
-      res.json(project);
+      const project = await visibleProject(req, res);
+      if (project) res.json(viewFor(actorOf(req), project));
     } catch (error) {
       console.error("Error fetching project:", error);
       res.status(500).json({ error: "Failed to fetch project" });
@@ -89,87 +119,90 @@ export function registerEditorialRoutes(app: Express) {
   });
 
   // POST /api/editorial/projects - Create new project
-  app.post("/api/editorial/projects", requireRole("editor"), async (req: Request, res: Response) => {
+  app.post("/api/editorial/projects", requireRole("contributor"), async (req: Request, res: Response) => {
     try {
-      const projectData = { ...req.body };
-      for (const f of SERVER_OWNED_FIELDS) delete projectData[f];
-      projectData.status = "planning";
+      const actor = actorOf(req);
+      let data: Record<string, any> = isEditor(actor) ? { ...req.body } : pick(req.body, [...WRITER_FIELDS, "type"]);
+      for (const f of SERVER_OWNED_FIELDS) delete data[f];
+      data.status = "planning";
+      for (const f of DATE_FIELDS) if (f in data) data[f] = data[f] ? new Date(data[f]) : null;
 
-      if (projectData.content !== undefined && projectData.content !== null) {
-        const prepared = prepareArticleHtml(projectData.content);
+      if (!data.title?.trim()) return res.status(400).json({ error: "A title is required" });
+      data.type ||= "essay";
+
+      // A writer's own draft is theirs; an editor may hand a new piece to anyone
+      const assigneeId = isEditor(actor) ? Number(data.assigneeId) || null : actor.id;
+      if (assigneeId) {
+        const assignment = await assignmentFor(db, assigneeId);
+        if (!assignment) return res.status(400).json({ error: "That account can't be assigned work" });
+        data = { ...data, ...assignment.fields, ...(data.author ? {} : assignment.byline) };
+      } else {
+        data.assigneeId = null;
+      }
+
+      if (data.content !== undefined && data.content !== null) {
+        const prepared = prepareArticleHtml(data.content);
         if (!prepared.ok) return res.status(400).json({ error: prepared.error });
-        projectData.content = prepared.html;
-        Object.assign(projectData, readingStats(prepared.html));
+        data.content = prepared.html;
+        Object.assign(data, readingStats(prepared.html));
       }
 
-      // Convert date strings to Date objects for Drizzle ORM
-      if (projectData.dueDate && typeof projectData.dueDate === 'string') {
-        projectData.dueDate = new Date(projectData.dueDate);
-      }
-
-      const [newProject] = await db
-        .insert(editorialProjects)
-        .values(projectData)
-        .returning();
-
-      res.status(201).json(newProject);
+      const [newProject] = await db.insert(editorialProjects).values(data as any).returning();
+      res.status(201).json(viewFor(actor, newProject));
     } catch (error) {
       console.error("Error creating project:", error);
       res.status(500).json({ error: "Failed to create project" });
     }
   });
 
-  // PATCH /api/editorial/projects/:id - Update project
-  app.patch("/api/editorial/projects/:id", requireRole("editor"), async (req: Request, res: Response) => {
+  // PATCH /api/editorial/projects/:id - Save. The body must carry the version it was edited from.
+  app.patch("/api/editorial/projects/:id", requireRole("contributor"), async (req: Request, res: Response) => {
     try {
-      const { id } = req.params;
-      const projectId = parseInt(id);
-      const updates = { ...req.body };
+      const actor = actorOf(req);
+      const stored = await visibleProject(req, res);
+      if (!stored) return;
+
+      const version = Number(req.body?.version);
+      if (!Number.isInteger(version)) return res.status(428).json({ error: "Reload this article before saving" });
+      if (!isEditor(actor) && !writerCanEdit(stored.status)) {
+        return res.status(423).json({ error: "This article is with the editors and can't be changed right now" });
+      }
+
+      let updates: Record<string, any> = isEditor(actor) ? { ...req.body } : pick(req.body, WRITER_FIELDS);
       for (const f of SERVER_OWNED_FIELDS) delete updates[f];
+      for (const f of DATE_FIELDS) if (f in updates) updates[f] = updates[f] ? new Date(updates[f]) : null;
 
-      updates.updatedAt = new Date();
-
-      // Date coercions
-      for (const field of ["dueDate", "scheduledAt", "copyEditedAt"]) {
-        if (updates[field] && typeof updates[field] === "string") {
-          updates[field] = new Date(updates[field]);
+      // Assignment: the account is authoritative. Free text from before accounts is left alone.
+      const { assigneeId, assignedTo } = updates;
+      delete updates.assigneeId;
+      delete updates.assignedTo;
+      if (assigneeId !== undefined && assigneeId !== stored.assigneeId) {
+        if (assigneeId === null) {
+          Object.assign(updates, { assigneeId: null, assignedTo: null });
+        } else {
+          const assignment = await assignmentFor(db, Number(assigneeId));
+          if (!assignment) return res.status(400).json({ error: "That account can't be assigned work" });
+          Object.assign(updates, assignment.fields);
+          if (!(updates.author ?? stored.author)) Object.assign(updates, assignment.byline);
         }
+      } else if (assignedTo === "" && stored.assigneeId === null) {
+        updates.assignedTo = null;
       }
 
-      // Auto-generate slug from title if the incoming payload has no slug yet
-      if (updates.title && !updates.slug) {
-        updates.slug = updates.title
-          .toLowerCase()
-          .replace(/[^a-z0-9\s-]/g, "")
-          .trim()
-          .replace(/\s+/g, "-")
-          .replace(/-+/g, "-")
-          .slice(0, 80);
+      if (updates.title !== undefined && !String(updates.title).trim()) {
+        return res.status(400).json({ error: "A title is required" });
       }
-
-      // If no title in this PATCH, check if the project already lacks a slug and derive one from DB title
-      if (!updates.slug) {
-        const [existing] = await db.select({ title: editorialProjects.title, slug: editorialProjects.slug })
-          .from(editorialProjects).where(eq(editorialProjects.id, projectId));
-        if (existing && existing.title && !existing.slug) {
-          updates.slug = existing.title
-            .toLowerCase()
-            .replace(/[^a-z0-9\s-]/g, "")
-            .trim()
-            .replace(/\s+/g, "-")
-            .replace(/-+/g, "-")
-            .slice(0, 80);
-        }
+      if (!updates.slug && !stored.slug) {
+        updates.slug = String(updates.title ?? stored.title)
+          .toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-").replace(/-+/g, "-").slice(0, 80);
+      } else if (!updates.slug) {
+        delete updates.slug;
       }
 
       // Sanitize and normalize the body server-side. A body identical to what is
       // stored is left untouched so unreadable legacy drafts are never rewritten.
       if (typeof updates.content === "string") {
-        const [stored] = await db
-          .select({ content: editorialProjects.content })
-          .from(editorialProjects)
-          .where(eq(editorialProjects.id, projectId));
-        if (stored && stored.content === updates.content) {
+        if (stored.content === updates.content) {
           delete updates.content;
         } else {
           const prepared = prepareArticleHtml(updates.content);
@@ -179,71 +212,78 @@ export function registerEditorialRoutes(app: Express) {
         }
       }
 
-      const [updatedProject] = await db
-        .update(editorialProjects)
-        .set(updates)
-        .where(eq(editorialProjects.id, projectId))
-        .returning();
-
-      if (!updatedProject) {
-        return res.status(404).json({ error: "Project not found" });
+      const updated = await writeVersion(stored.id, version, updates);
+      if (!updated) {
+        // Keep what was rejected, so no writing is lost whatever happens in the browser
+        if (typeof req.body.content === "string") {
+          await db.insert(editorialRevisions).values({
+            projectId: stored.id, label: "Unsaved copy (someone else saved first)",
+            content: req.body.content, formSnapshot: updates, savedBy: actor.user,
+          });
+        }
+        return staleResponse(req, res);
       }
 
-      // Save a revision snapshot (fire-and-forget, don't block response)
-      const savedBy = (req as any).adminUser?.username || updates.assignedTo || "system";
-      db.insert(editorialRevisions).values({
-        projectId,
-        label: "Auto-save",
-        content: updates.content ?? updatedProject.content ?? null,
-        formSnapshot: updates,
-        savedBy,
-      }).catch(() => {});
-
-      res.json(updatedProject);
+      await db.insert(editorialRevisions).values({
+        projectId: stored.id, label: "Save", content: updated.content, formSnapshot: updates, savedBy: actor.user,
+      });
+      await syncMagazineCopy(db, updated);
+      res.json(viewFor(actor, updated));
     } catch (error) {
       console.error("Error updating project:", error);
       res.status(500).json({ error: "Failed to update project" });
     }
   });
 
-  // PATCH /api/editorial/projects/:id/status - Update project status
-  // Editors can move to in-progress/copy-edit/ready only; published/featured require admin.
-  app.patch("/api/editorial/projects/:id/status", requireRole("editor"), async (req: Request, res: Response) => {
+  // PATCH /api/editorial/projects/:id/status - Move an article along the workflow.
+  // Rules live in shared/workflow.ts. `version`, when sent, must be current.
+  app.patch("/api/editorial/projects/:id/status", requireRole("contributor"), async (req: Request, res: Response) => {
     try {
-      const { id } = req.params;
-      const { status } = req.body;
+      const actor = actorOf(req);
+      const { status, version } = req.body ?? {};
+      const feedback = String(req.body?.feedback ?? "").trim().slice(0, 4000);
+      if (!status) return res.status(400).json({ error: "Status is required" });
+      if (!isStatus(status)) return res.status(400).json({ error: "Unknown status" });
 
-      if (!status) {
-        return res.status(400).json({ error: "Status is required" });
+      const project = await visibleProject(req, res);
+      if (!project) return;
+      const refused = transitionError(actor.role, project.status, status);
+      if (refused) return res.status(refused.startsWith("It is already") ? 409 : 403).json({ error: refused });
+      if (version !== undefined && version !== project.version) return staleResponse(req, res);
+      if (status === "changes-requested" && !feedback) {
+        return res.status(400).json({ error: "Say what needs to change" });
+      }
+      if (status === "in-review" && !project.externalUrl && !hasBody(project.content)) {
+        return res.status(400).json({ error: "Write something before sending it for review" });
       }
 
-      const adminSession = (req as any).admin;
-      const ADMIN_ONLY_STATUSES = ["published", "featured"];
-      if (ADMIN_ONLY_STATUSES.includes(status) && adminSession?.role !== "admin") {
-        return res.status(403).json({ error: "Only admins can set status to published or featured" });
+      const changes: Record<string, unknown> = { status };
+      if (status === "in-review") changes.submittedAt = new Date();
+      if (feedback) {
+        const history = Array.isArray(project.reviewFeedback) ? project.reviewFeedback : [];
+        changes.reviewFeedback = [...history, { by: actor.displayName, at: new Date().toISOString(), message: feedback }];
+      }
+      if (status === "ready" && project.status === "copy-edit") {
+        Object.assign(changes, { copyEditedBy: actor.displayName, copyEditedAt: new Date() });
+      }
+      // A date set for an earlier approval must not publish a later draft by itself
+      if (status === "changes-requested" || status === "in-progress" || isLive(project.status) && !isLive(status)) {
+        changes.scheduledAt = null;
       }
 
-      let updatedProject;
-      if (status === "published") {
+      let updated;
+      if (status === "published" && !isLive(project.status)) {
         // Same path as the Publish button and the scheduler
-        updatedProject = await publishProjectNow(db, parseInt(id));
+        updated = await publishProjectNow(db, project.id);
       } else {
-        [updatedProject] = await db
-          .update(editorialProjects)
-          .set({ status, updatedAt: new Date() } as any)
-          .where(eq(editorialProjects.id, parseInt(id)))
-          .returning();
+        updated = await writeVersion(project.id, project.version, changes);
+        if (!updated) return staleResponse(req, res);
+        await syncMagazineCopy(db, updated);
       }
+      if (!updated) return res.status(404).json({ error: "Project not found" });
 
-      if (!updatedProject) {
-        return res.status(404).json({ error: "Project not found" });
-      }
-
-      // Fire Discord notification (non-blocking)
-      const changedBy = (req as any).admin?.user ?? "unknown";
-      notifyStatusChange(updatedProject.title, status, changedBy, updatedProject.id).catch(() => {});
-
-      res.json(updatedProject);
+      notifyStatusChange(updated.title, status, actor.user, updated.id).catch(() => {});
+      res.json(viewFor(actor, updated));
     } catch (error) {
       if (error instanceof PublishBlockedError) {
         return res.status(422).json({ error: error.message });
@@ -259,7 +299,7 @@ export function registerEditorialRoutes(app: Express) {
   //   2. Updates project with magazineContentId back-reference
   //   3. Auto-creates contributor from interviewee data if not already present
   app.post("/api/editorial/projects/:id/publish", requireRole("editor"), async (req: Request, res: Response) => {
-    if ((req as any).admin?.role !== "admin") {
+    if (actorOf(req).role !== "admin") {
       return res.status(403).json({ error: "Only admins can publish projects" });
     }
     try {
@@ -279,15 +319,15 @@ export function registerEditorialRoutes(app: Express) {
 
   // DELETE /api/editorial/projects/:id - Delete project (admin-only)
   app.delete("/api/editorial/projects/:id", requireRole("editor"), async (req: Request, res: Response) => {
-    if ((req as any).admin?.role !== "admin") {
+    if (actorOf(req).role !== "admin") {
       return res.status(403).json({ error: "Only admins can delete projects" });
     }
     try {
-      const { id } = req.params;
-
-      await db
+      const [removed] = await db
         .delete(editorialProjects)
-        .where(eq(editorialProjects.id, parseInt(id)));
+        .where(eq(editorialProjects.id, parseInt(req.params.id)))
+        .returning();
+      if (removed) await syncMagazineCopy(db, removed, true);
 
       res.json({ success: true });
     } catch (error) {
@@ -417,15 +457,16 @@ export function registerEditorialRoutes(app: Express) {
   // MEDIA LIBRARY ENDPOINTS
   // =============================
 
-  // GET /api/editorial/media - List all media
-  app.get("/api/editorial/media", async (req: Request, res: Response) => {
+  // GET /api/editorial/media - The library. Contributors see their own uploads.
+  app.get("/api/editorial/media", requireRole("contributor"), async (req: Request, res: Response) => {
     try {
+      const actor = actorOf(req);
       const media = await db
         .select()
         .from(editorialMedia)
         .orderBy(desc(editorialMedia.uploadedAt));
 
-      res.json(media);
+      res.json(isEditor(actor) ? media : media.filter(m => m.uploadedBy === actor.user));
     } catch (error) {
       console.error("Error fetching media:", error);
       res.status(500).json({ error: "Failed to fetch media" });
@@ -433,7 +474,7 @@ export function registerEditorialRoutes(app: Express) {
   });
 
   // POST /api/editorial/media/upload - Upload media files
-  app.post("/api/editorial/media/upload", requireRole("editor"), (req: Request, res: Response, next: NextFunction) => {
+  app.post("/api/editorial/media/upload", requireRole("contributor"), (req: Request, res: Response, next: NextFunction) => {
     // Production must use durable storage; the data-URL fallback is for local development only
     if (process.env.NODE_ENV === "production" && !isR2Configured()) {
       return res.status(503).json({ error: "Media storage is not configured. Uploads are disabled." });
@@ -472,8 +513,12 @@ export function registerEditorialRoutes(app: Express) {
             uploadedBy
           );
         } else {
-          // Fallback: base64 data URL (dev only — not for production)
-          url = `data:${file.mimetype};base64,${file.buffer?.toString("base64") ?? ""}`;
+          // Development without R2 (production refuses above): keep the file on disk.
+          // Images inlined into the article body made saves too large to accept.
+          const name = `${randomUUID()}${path.extname(file.originalname).toLowerCase()}`;
+          await mkdir(path.join(uploadsDir, "editorial"), { recursive: true });
+          await writeFile(path.join(uploadsDir, "editorial", name), file.buffer);
+          url = `/uploads/editorial/${name}`;
         }
 
         const [media] = await db
@@ -625,52 +670,57 @@ export function registerEditorialRoutes(app: Express) {
   // ==========================================
 
   // GET /api/editorial/projects/:id/revisions
-  app.get("/api/editorial/projects/:id/revisions", requireRole("editor"), async (req: Request, res: Response) => {
+  app.get("/api/editorial/projects/:id/revisions", requireRole("contributor"), async (req: Request, res: Response) => {
     try {
-      const projectId = parseInt(req.params.id);
+      const project = await visibleProject(req, res);
+      if (!project) return;
       const revisions = await db
         .select()
         .from(editorialRevisions)
-        .where(eq(editorialRevisions.projectId, projectId))
-        .orderBy(desc(editorialRevisions.savedAt))
+        .where(eq(editorialRevisions.projectId, project.id))
+        .orderBy(desc(editorialRevisions.id))
         .limit(50);
-      res.json(revisions);
+      // The snapshot can hold newsroom notes
+      res.json(isEditor(actorOf(req)) ? revisions : revisions.map(({ formSnapshot, ...r }) => r));
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch revisions" });
     }
   });
 
   // POST /api/editorial/projects/:id/revisions - Save named revision
-  app.post("/api/editorial/projects/:id/revisions", requireRole("editor"), async (req: Request, res: Response) => {
+  app.post("/api/editorial/projects/:id/revisions", requireRole("contributor"), async (req: Request, res: Response) => {
     try {
-      const projectId = parseInt(req.params.id);
-      const { label, savedBy } = req.body;
-
-      const [project] = await db.select().from(editorialProjects).where(eq(editorialProjects.id, projectId));
-      if (!project) return res.status(404).json({ error: "Project not found" });
+      const project = await visibleProject(req, res);
+      if (!project) return;
 
       const [revision] = await db.insert(editorialRevisions).values({
-        projectId,
-        label: label || "Manual save",
+        projectId: project.id,
+        label: String(req.body?.label || "Manual save").slice(0, 120),
         content: project.content,
         formSnapshot: project as any,
-        savedBy: savedBy || "admin",
+        savedBy: actorOf(req).user,
       }).returning();
 
-      res.status(201).json(revision);
+      const { formSnapshot, ...safe } = revision;
+      res.status(201).json(isEditor(actorOf(req)) ? revision : safe);
     } catch (error) {
       res.status(500).json({ error: "Failed to save revision" });
     }
   });
 
   // POST /api/editorial/projects/:id/restore/:revisionId - Restore a revision
-  app.post("/api/editorial/projects/:id/restore/:revisionId", requireRole("editor"), async (req: Request, res: Response) => {
+  app.post("/api/editorial/projects/:id/restore/:revisionId", requireRole("contributor"), async (req: Request, res: Response) => {
     try {
-      const projectId = parseInt(req.params.id);
-      const revisionId = parseInt(req.params.revisionId);
+      const actor = actorOf(req);
+      const current = await visibleProject(req, res);
+      if (!current) return;
+      if (!isEditor(actor) && !writerCanEdit(current.status)) {
+        return res.status(423).json({ error: "This article is with the editors and can't be changed right now" });
+      }
 
-      const [revision] = await db.select().from(editorialRevisions).where(eq(editorialRevisions.id, revisionId));
-      if (!revision || revision.projectId !== projectId) {
+      const [revision] = await db.select().from(editorialRevisions)
+        .where(eq(editorialRevisions.id, parseInt(req.params.revisionId) || 0));
+      if (!revision || revision.projectId !== current.id) {
         return res.status(404).json({ error: "Revision not found" });
       }
 
@@ -681,24 +731,20 @@ export function registerEditorialRoutes(app: Express) {
       }
 
       // Save current state as a revision before restoring
-      const [current] = await db.select().from(editorialProjects).where(eq(editorialProjects.id, projectId));
-      if (current) {
-        await db.insert(editorialRevisions).values({
-          projectId,
-          label: "Before restore",
-          content: current.content,
-          formSnapshot: current as any,
-          savedBy: "system",
-        });
-      }
+      await db.insert(editorialRevisions).values({
+        projectId: current.id,
+        label: "Before restore",
+        content: current.content,
+        formSnapshot: current as any,
+        savedBy: actor.user,
+      });
 
-      const [restored] = await db
-        .update(editorialProjects)
-        .set({ content: restoredBody.html, ...readingStats(restoredBody.html), updatedAt: new Date() })
-        .where(eq(editorialProjects.id, projectId))
-        .returning();
+      const restored = await writeVersion(current.id, current.version,
+        { content: restoredBody.html, ...readingStats(restoredBody.html) });
+      if (!restored) return staleResponse(req, res);
+      await syncMagazineCopy(db, restored);
 
-      res.json(restored);
+      res.json(viewFor(actor, restored));
     } catch (error) {
       res.status(500).json({ error: "Failed to restore revision" });
     }
@@ -780,6 +826,7 @@ export function registerEditorialRoutes(app: Express) {
         .update(editorialProjects)
         .set({
           scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
+          version: sql`${editorialProjects.version} + 1`,
           updatedAt: new Date(),
         })
         .where(eq(editorialProjects.id, projectId))

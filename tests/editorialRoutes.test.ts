@@ -120,7 +120,7 @@ describe("editorial HTTP routes: authorization", () => {
     expect(created.status).toBe("planning");
 
     const patched = await (await call("PATCH", `/api/editorial/projects/${created.id}`, {
-      role: "editor", body: { status: "published", publishedAt: "2020-01-01T00:00:00Z", title: "Renamed" },
+      role: "editor", body: { status: "published", publishedAt: "2020-01-01T00:00:00Z", title: "Renamed", version: created.version },
     })).json();
     expect(patched.title).toBe("Renamed");
     expect(patched.status).toBe("planning");
@@ -153,7 +153,7 @@ describe("editorial HTTP routes: draft to publication", () => {
     const [row] = await h.db.insert(schema.editorialProjects).values({
       title: "Legacy", type: "essay", status: "planning", content: JSON.stringify([{ type: "paragraph", content: "legacy json" }]),
     }).returning();
-    const res = await call("PATCH", `/api/editorial/projects/${row.id}`, { role: "admin", body: { title: "Legacy", content: row.content } });
+    const res = await call("PATCH", `/api/editorial/projects/${row.id}`, { role: "admin", body: { title: "Legacy", content: row.content, version: row.version } });
     expect(res.status).toBe(200);
     const [after] = await h.db.select().from(schema.editorialProjects).where(eq(schema.editorialProjects.id, row.id));
     expect(after.content).toBe(row.content);
@@ -198,10 +198,21 @@ async function expectEditorOnly(method: string, path: string, body?: unknown) {
   }
 }
 
+// A contributor may use these routes, but only for work assigned to them
+async function expectHiddenFromOthers(path: string) {
+  expect((await call("GET", path)).status, "anonymous").toBe(401);
+  for (const role of ["viewer", "intern"]) {
+    expect((await call("GET", path, { role })).status, role).toBe(403);
+  }
+  const res = await call("GET", path, { role: "contributor" });
+  expect(await res.text()).not.toContain("Secret draft");
+}
+
 describe("editorial HTTP routes: editor-only access", () => {
   it("GET /api/editorial/projects hides drafts from anonymous visitors", async () => {
     await insertDraft();
-    await expectEditorOnly("GET", "/api/editorial/projects");
+    await expectHiddenFromOthers("/api/editorial/projects");
+    expect(await (await call("GET", "/api/editorial/projects", { role: "contributor" })).json()).toEqual([]);
     expect(await (await call("GET", "/api/editorial/projects")).text()).not.toContain("Secret draft");
     for (const role of ["editor", "admin"]) {
       const list = await (await call("GET", "/api/editorial/projects", { role })).json();
@@ -209,11 +220,12 @@ describe("editorial HTTP routes: editor-only access", () => {
     }
   });
 
-  it("GET /api/editorial/projects/:id/revisions requires an editor session", async () => {
+  it("GET /api/editorial/projects/:id/revisions is limited to the writer and editors", async () => {
     const draft = await insertDraft();
     await h.db.insert(schema.editorialRevisions).values({ projectId: draft.id, label: "v1", content: "<p>older</p>" });
     const path = `/api/editorial/projects/${draft.id}/revisions`;
-    await expectEditorOnly("GET", path);
+    await expectHiddenFromOthers(path);
+    expect((await call("GET", path, { role: "contributor" })).status).toBe(404);
     for (const role of ["editor", "admin"]) {
       const revisions = await (await call("GET", path, { role })).json();
       expect(revisions.map((r: any) => r.label), role).toEqual(["v1"]);
@@ -287,8 +299,9 @@ describe("editorial HTTP routes: editor-only access", () => {
 
   it("GET /api/editorial/projects/:id and /calendar do not show drafts to anonymous visitors", async () => {
     const draft = await insertDraft();
+    await expectEditorOnly("GET", "/api/editorial/calendar");
     for (const path of [`/api/editorial/projects/${draft.id}`, "/api/editorial/calendar"]) {
-      await expectEditorOnly("GET", path);
+      await expectHiddenFromOthers(`/api/editorial/projects/${draft.id}`);
       for (const role of ["editor", "admin"]) {
         const res = await call("GET", path, { role });
         expect(res.status, `${role} ${path}`).toBe(200);

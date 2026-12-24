@@ -43,6 +43,8 @@ app.use(helmet({
 }));
 app.use(cors());
 
+// Long articles with inline images exceed the default 100kb limit
+app.use('/api/editorial', express.json({ limit: '10mb' }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());

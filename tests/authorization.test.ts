@@ -137,14 +137,8 @@ const EDITOR_WRITES = `
   post   /api/episodes
   post   /api/guides
   post   /api/schedule
-  post   /api/editorial/projects
-  patch  /api/editorial/projects/:id
-  patch  /api/editorial/projects/:id/status
   patch  /api/editorial/projects/:id/schedule
-  post   /api/editorial/projects/:id/revisions
-  post   /api/editorial/projects/:id/restore/:revisionId
   post   /api/editorial/projects/from-submission/:submissionId
-  post   /api/editorial/media/upload
   delete /api/editorial/media/:id
   post   /api/editorial/content-mapping
   post   /api/editorial/scrape-url
@@ -160,10 +154,16 @@ const EDITOR_WRITES = `
   patch  /api/issues/:id
 `;
 
-// Staff self-service, open to every working account
+// Open to every working account. Ownership is checked in the handler (see editorialRoutes and staffWorkflow tests)
 const CONTRIBUTOR_WRITES = `
   patch  /api/staff/me
   post   /api/staff/me/password
+  post   /api/editorial/projects
+  patch  /api/editorial/projects/:id
+  patch  /api/editorial/projects/:id/status
+  post   /api/editorial/projects/:id/revisions
+  post   /api/editorial/projects/:id/restore/:revisionId
+  post   /api/editorial/media/upload
 `;
 
 // Writes open to visitors: sign-in, submissions, likes and view counts
