@@ -373,3 +373,26 @@ describe("magazine visibility and deletion", () => {
     expect(await h.db.select().from(schema.magazineContent)).toHaveLength(0);
   });
 });
+
+describe("newsroom fields stay private", () => {
+  const INTERNAL = ["editorialNotes", "factChecked", "legalCleared", "assignedTo", "dueDate", "copyEditedBy", "copyEditedAt", "scheduledAt"];
+
+  it("strips them from every public copy of a published project, but not from the editor's", async () => {
+    const [project] = await h.db.insert(schema.editorialProjects).values({
+      title: "Live", type: "community-spotlight", status: "published", publishedAt: new Date(), content: "<p>Body</p>",
+      editorialNotes: "private note", assignedTo: "someone", factChecked: true, copyEditedBy: "someone-else",
+    }).returning();
+
+    const bodies = [
+      await (await call("GET", `/api/editorial/content/${project.id}`)).json(),
+      (await (await call("GET", "/api/editorial/spotlights")).json())[0],
+      await (await call("GET", `/api/content/ep-${project.id}`)).json(),
+    ];
+    for (const body of bodies) {
+      expect(body.title).toBe("Live");
+      expect(Object.keys(body).filter(k => INTERNAL.includes(k))).toEqual([]);
+    }
+    const editorCopy = await (await call("GET", `/api/editorial/projects/${project.id}`, { role: "editor" })).json();
+    expect(editorCopy.editorialNotes).toBe("private note");
+  });
+});

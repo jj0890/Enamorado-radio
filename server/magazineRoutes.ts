@@ -37,6 +37,7 @@ import {
   insertMagazineSubmissionSchema,
   insertContributorSchema,
 } from "@shared/schema";
+import { toPublicProject } from "./editorial/publicProject";
 import { eq, ne, desc, asc, and, isNull, like, or, sql, inArray } from "drizzle-orm";
 
 // ── Upload config (mirrors existing webplayer multer setup) ──────────────────
@@ -298,7 +299,7 @@ export function registerMagazineRoutes(app: Express): void {
             or(eq(editorialProjects.status, "published"), eq(editorialProjects.status, "featured"))
           ));
         if (!project) return res.status(404).json({ error: "Not found" });
-        return res.json({ _source: "editorial", ...project });
+        return res.json({ _source: "editorial", ...toPublicProject(project) });
       }
 
       // Plain slug → magazine content

@@ -20,6 +20,7 @@ import { notifyMediaUpload, notifyStatusChange } from "./notifications/discord";
 import { prepareArticleHtml, readingStats } from "../shared/sanitizeHtml";
 import { publishProjectNow, PublishBlockedError } from "./editorial/publishing";
 import { resolveScrapeTarget, BlockedUrlError } from "./editorial/scrapeTarget";
+import { toPublicProject } from "./editorial/publicProject";
 
 // Fields that only dedicated endpoints may change (status gate, publishing, analytics)
 const SERVER_OWNED_FIELDS = ["id", "status", "publishedAt", "createdAt", "viewCount", "magazineContentId", "wordCount", "readingTime"];
@@ -405,7 +406,7 @@ export function registerEditorialRoutes(app: Express) {
         )
         .orderBy(desc(editorialProjects.publishedAt));
 
-      res.json(spotlights);
+      res.json(spotlights.map(toPublicProject));
     } catch (error) {
       console.error("Error fetching spotlights:", error);
       res.status(500).json({ error: "Failed to fetch spotlights" });
@@ -612,7 +613,7 @@ export function registerEditorialRoutes(app: Express) {
         return res.status(404).json({ error: "Content not found" });
       }
 
-      res.json(content);
+      res.json(toPublicProject(content));
     } catch (error) {
       console.error("Error fetching content:", error);
       res.status(500).json({ error: "Failed to fetch content" });
