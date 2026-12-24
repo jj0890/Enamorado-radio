@@ -43,7 +43,8 @@ export function requireRole(minRole: UserRole) {
       const userRoleLevel = roleHierarchy[userRole];
       const requiredRoleLevel = roleHierarchy[minRole];
       
-      if (userRoleLevel < requiredRoleLevel) {
+      // Written as !(>=) so a role missing from the hierarchy is refused
+      if (!(userRoleLevel >= requiredRoleLevel)) {
         return res.status(403).json({ 
           error: 'Insufficient permissions',
           required: minRole,

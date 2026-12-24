@@ -31,6 +31,7 @@ import { startScheduler } from "./cron/scheduler";
 import { streamProxyHandler } from "./streamProxy";
 import { validateAdminCredentials } from "./adminAuth";
 import { publicFilesDir, uploadsDir, usesExternalFiles } from "./filePaths";
+import { requireRole } from "./roleAuth";
 
 const logger = pino();
 
@@ -129,7 +130,7 @@ const upload = multer({
 app.get('/health', (_req, res) => res.json({ ok: true }));
 
 // Upload mix file to AzuraCast
-app.post('/api/mix/upload', upload.single('file'), async (req, res) => {
+app.post('/api/mix/upload', requireRole('admin'), upload.single('file'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ ok: false, error: 'No file provided' });
@@ -153,7 +154,7 @@ app.post('/api/mix/upload', upload.single('file'), async (req, res) => {
 });
 
 // Publish mix to playlist
-app.post('/api/mix/publish', async (req, res) => {
+app.post('/api/mix/publish', requireRole('admin'), async (req, res) => {
   try {
     const { show_slug, filenames } = req.body;
     
@@ -174,7 +175,7 @@ app.post('/api/mix/publish', async (req, res) => {
 });
 
 // Schedule playlist
-app.post('/api/mix/schedule', async (req, res) => {
+app.post('/api/mix/schedule', requireRole('admin'), async (req, res) => {
   try {
     const { playlist_id, show_slug, days, start, end, loopOnce = true } = req.body;
     
@@ -283,7 +284,7 @@ app.get('/api/artwork', async (req, res) => {
 });
 
 // Optional rescan endpoint
-app.post('/api/rescan', async (_req, res) => {
+app.post('/api/rescan', requireRole('admin'), async (_req, res) => {
   try {
     await rescanLibrary();
     log('Library rescan triggered manually');

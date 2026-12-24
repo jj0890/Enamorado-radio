@@ -7,6 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { eq } from "drizzle-orm";
 import * as schema from "../shared/schema";
+import { network } from "../server/editorial/scrapeTarget";
 
 // Real Express routes + real SQL (in-memory Postgres). Only auth, storage and
 // outbound notifications are replaced.
@@ -49,9 +50,11 @@ const call = (method: string, path: string, opts: { role?: string; body?: unknow
 
 async function startApp() {
   const { registerEditorialRoutes } = await import("../server/editorialRouter");
+  const { registerMagazineRoutes } = await import("../server/magazineRoutes");
   const app = express();
   app.use(express.json());
   registerEditorialRoutes(app as any);
+  registerMagazineRoutes(app as any);
   const s = http.createServer(app);
   await new Promise<void>(r => s.listen(0, "127.0.0.1", () => r()));
   return s;
@@ -72,13 +75,25 @@ afterAll(async () => {
 beforeEach(async () => {
   await h.db.delete(schema.editorialRevisions);
   await h.db.delete(schema.editorialProjects);
+  await h.db.delete(schema.magazineIssueContents);
+  await h.db.delete(schema.magazineFeatures);
+  await h.db.delete(schema.magazineIssues);
+  await h.db.delete(schema.openCalls);
   await h.db.delete(schema.magazineContent);
+  await h.db.delete(schema.editorialMedia);
+  await h.db.delete(schema.contentMapping);
+  await h.db.delete(schema.magazineSubmissions);
 });
 
 describe("editorial HTTP routes: empty database", () => {
   it("serves empty lists instead of failing", async () => {
-    for (const path of ["/api/editorial/published", "/api/editorial/projects", "/api/editorial/spotlights"]) {
-      const res = await call("GET", path);
+    const reads: [string, string?][] = [
+      ["/api/editorial/published"],
+      ["/api/editorial/spotlights"],
+      ["/api/editorial/projects", "editor"],
+    ];
+    for (const [path, role] of reads) {
+      const res = await call("GET", path, { role });
       expect(res.status, path).toBe(200);
       expect(await res.json()).toEqual([]);
     }
@@ -161,5 +176,223 @@ describe("editorial HTTP routes: draft to publication", () => {
     const list = await (await fetch(secondBase + "/api/editorial/published")).json();
     await new Promise(r => second.close(r));
     expect(list.map((p: any) => p.title)).toEqual(["Durable"]);
+  });
+});
+
+// Access rules for staff and visitor routes
+const insertDraft = async () => {
+  const [row] = await h.db.insert(schema.editorialProjects).values({
+    title: "Secret draft", type: "essay", status: "planning", content: "<p>unreleased</p>",
+  }).returning();
+  return row;
+};
+
+// Anonymous gets 401; a signed-in role below editor, or one nobody defined, gets 403
+async function expectEditorOnly(method: string, path: string, body?: unknown) {
+  expect((await call(method, path, { body })).status, "anonymous").toBe(401);
+  for (const role of ["viewer", "contributor", "intern"]) {
+    expect((await call(method, path, { role, body })).status, role).toBe(403);
+  }
+}
+
+describe("editorial HTTP routes: editor-only access", () => {
+  it("GET /api/editorial/projects hides drafts from anonymous visitors", async () => {
+    await insertDraft();
+    await expectEditorOnly("GET", "/api/editorial/projects");
+    expect(await (await call("GET", "/api/editorial/projects")).text()).not.toContain("Secret draft");
+    for (const role of ["editor", "admin"]) {
+      const list = await (await call("GET", "/api/editorial/projects", { role })).json();
+      expect(list.map((p: any) => p.title), role).toEqual(["Secret draft"]);
+    }
+  });
+
+  it("GET /api/editorial/projects/:id/revisions requires an editor session", async () => {
+    const draft = await insertDraft();
+    await h.db.insert(schema.editorialRevisions).values({ projectId: draft.id, label: "v1", content: "<p>older</p>" });
+    const path = `/api/editorial/projects/${draft.id}/revisions`;
+    await expectEditorOnly("GET", path);
+    for (const role of ["editor", "admin"]) {
+      const revisions = await (await call("GET", path, { role })).json();
+      expect(revisions.map((r: any) => r.label), role).toEqual(["v1"]);
+    }
+  });
+
+  it("DELETE /api/editorial/media/:id requires an editor session", async () => {
+    const [media] = await h.db.insert(schema.editorialMedia).values({
+      filename: "a.png", url: "data:image/png;base64,AA==", type: "image",
+    }).returning();
+    const path = `/api/editorial/media/${media.id}`;
+    await expectEditorOnly("DELETE", path);
+    expect(await h.db.select().from(schema.editorialMedia)).toHaveLength(1);
+    expect((await call("DELETE", path, { role: "editor" })).status).toBe(200);
+    expect(await h.db.select().from(schema.editorialMedia)).toHaveLength(0);
+  });
+
+  it("POST /api/editorial/projects/from-submission/:id requires an editor session", async () => {
+    const [submission] = await h.db.insert(schema.magazineSubmissions).values({
+      title: "Pitch", description: "A pitch", submitterHandle: "ana-lopez", category: "art",
+    }).returning();
+    const path = `/api/editorial/projects/from-submission/${submission.id}`;
+    await expectEditorOnly("POST", path, {});
+    expect(await h.db.select().from(schema.editorialProjects)).toHaveLength(0);
+    const [untouched] = await h.db.select().from(schema.magazineSubmissions);
+    expect(untouched.status).toBe("pending");
+
+    const res = await call("POST", path, { role: "editor", body: {} });
+    expect(res.status).toBe(201);
+    expect((await res.json()).title).toBe("Spotlight: Ana Lopez");
+  });
+
+  it("POST /api/editorial/content-mapping requires an editor session", async () => {
+    const body = { slots: [{ id: "editorial-hero", contentType: "essay", contentId: 1 }] };
+    await expectEditorOnly("POST", "/api/editorial/content-mapping", body);
+    expect(await h.db.select().from(schema.contentMapping)).toHaveLength(0);
+    expect((await call("POST", "/api/editorial/content-mapping", { role: "editor", body })).status).toBe(200);
+    expect(await h.db.select().from(schema.contentMapping)).toHaveLength(1);
+  });
+
+  it("POST /api/editorial/scrape-url requires an editor session", async () => {
+    let forwarded = 0;
+    const scraper = http.createServer((_req, res) => {
+      forwarded++;
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ metadata: { title: "Scraped" } }));
+    });
+    await new Promise<void>(r => scraper.listen(0, "127.0.0.1", () => r()));
+    vi.stubEnv("SCRAPER_URL", `http://127.0.0.1:${(scraper.address() as AddressInfo).port}`);
+    // No real DNS or outbound requests; destination rules are covered in scrapeTarget.test.ts
+    vi.spyOn(network, "resolve").mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
+    vi.spyOn(network, "probe").mockResolvedValue({ status: 200 });
+    try {
+      const body = { url: "https://example.com/post" };
+      await expectEditorOnly("POST", "/api/editorial/scrape-url", body);
+      expect(forwarded).toBe(0);
+      const res = await call("POST", "/api/editorial/scrape-url", { role: "editor", body });
+      expect(res.status).toBe(200);
+      expect((await res.json()).title).toBe("Scraped");
+      expect(forwarded).toBe(1);
+
+      const refused = await call("POST", "/api/editorial/scrape-url", { role: "editor", body: { url: "http://169.254.169.254/" } });
+      expect(refused.status).toBe(400);
+      expect(forwarded).toBe(1);
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+      await new Promise(r => scraper.close(r));
+    }
+  });
+
+  it("GET /api/editorial/projects/:id and /calendar do not show drafts to anonymous visitors", async () => {
+    const draft = await insertDraft();
+    for (const path of [`/api/editorial/projects/${draft.id}`, "/api/editorial/calendar"]) {
+      await expectEditorOnly("GET", path);
+      for (const role of ["editor", "admin"]) {
+        const res = await call("GET", path, { role });
+        expect(res.status, `${role} ${path}`).toBe(200);
+        expect(await res.text()).toContain("Secret draft");
+      }
+    }
+  });
+
+  it("public by-ID endpoints serve published and featured projects, never drafts", async () => {
+    const draft = await insertDraft();
+    const paths = [`/api/editorial/content/${draft.id}`, `/api/content/ep-${draft.id}`];
+    for (const path of paths) expect((await call("GET", path)).status, path).toBe(404);
+    for (const status of ["published", "featured"]) {
+      await h.db.update(schema.editorialProjects).set({ status }).where(eq(schema.editorialProjects.id, draft.id));
+      for (const path of paths) {
+        const res = await call("GET", path);
+        expect(res.status, `${status} ${path}`).toBe(200);
+        expect((await res.json()).title).toBe("Secret draft");
+      }
+    }
+  });
+
+});
+
+describe("magazine visibility and deletion", () => {
+  const article = async (slug: string, status: string) => {
+    const [row] = await h.db.insert(schema.magazineContent)
+      .values({ title: `Article ${slug}`, slug, status, body: "<p>x</p>" }).returning();
+    return row;
+  };
+  const articlePaths = (row: { id: number; slug: string }) => [
+    `/api/magazine/content/${row.id}`,
+    `/api/magazine/content/slug/${row.slug}`,
+    `/api/content/slug/${row.slug}`,
+    `/api/content/${row.slug}`,
+  ];
+
+  it("serves a published article on every public path and a draft on none", async () => {
+    const live = await article("live", "published");
+    const draft = await article("unreleased", "draft");
+    for (const path of articlePaths(live)) expect((await call("GET", path)).status, path).toBe(200);
+    for (const path of articlePaths(draft)) expect((await call("GET", path)).status, path).toBe(404);
+  });
+
+  it("shows only published issues, articles and featured slots", async () => {
+    const live = await article("in-issue", "published");
+    const draft = await article("not-yet", "draft");
+    const [issue, unreleased] = await h.db.insert(schema.magazineIssues).values([
+      { title: "Issue one", slug: "one", status: "published" },
+      { title: "Issue two", slug: "two", status: "draft" },
+    ]).returning();
+    await h.db.insert(schema.magazineIssueContents).values([
+      { issueId: issue.id, contentId: draft.id, position: 0 },
+      { issueId: issue.id, contentId: live.id, position: 1 },
+    ]);
+    await h.db.insert(schema.magazineFeatures).values(
+      [draft, live].map((a, position) => ({ entityType: "content", entityId: String(a.id), featureType: "main", position })),
+    );
+
+    const page = await (await call("GET", "/api/magazine/issues/slug/one")).json();
+    expect(page.articles.map((a: any) => a.slug)).toEqual(["in-issue"]);
+    expect((await call("GET", `/api/magazine/issues/slug/${unreleased.slug}`)).status).toBe(404);
+
+    const features = await (await call("GET", "/api/features-with-content")).json();
+    expect(features.map((f: any) => f.content?.slug ?? null)).toEqual([null, "in-issue"]);
+  });
+
+  it("hides draft open calls but keeps closed ones readable", async () => {
+    await h.db.insert(schema.openCalls).values(["draft", "active", "closed"].map(status => ({
+      title: status, slug: `call-${status}`, description: "d", status,
+    })));
+    expect((await call("GET", "/api/magazine/open-calls/call-draft")).status).toBe(404);
+    expect((await call("GET", "/api/magazine/open-calls/call-active")).status).toBe(200);
+    expect((await call("GET", "/api/magazine/open-calls/call-closed")).status).toBe(200);
+  });
+
+  it("lets only an admin delete an article", async () => {
+    const row = await article("keep", "published");
+    const path = `/api/magazine/content/${row.id}`;
+    for (const role of [undefined, "viewer", "contributor", "editor"]) {
+      expect((await call("DELETE", path, { role })).status, role).toBe(role ? 403 : 401);
+    }
+    expect(await h.db.select().from(schema.magazineContent)).toHaveLength(1);
+    expect((await call("DELETE", path, { role: "admin" })).status).toBe(200);
+    expect(await h.db.select().from(schema.magazineContent)).toHaveLength(0);
+  });
+});
+
+describe("newsroom fields stay private", () => {
+  const INTERNAL = ["editorialNotes", "factChecked", "legalCleared", "assignedTo", "dueDate", "copyEditedBy", "copyEditedAt", "scheduledAt"];
+
+  it("strips them from every public copy of a published project, but not from the editor's", async () => {
+    const [project] = await h.db.insert(schema.editorialProjects).values({
+      title: "Live", type: "community-spotlight", status: "published", publishedAt: new Date(), content: "<p>Body</p>",
+      editorialNotes: "private note", assignedTo: "someone", factChecked: true, copyEditedBy: "someone-else",
+    }).returning();
+
+    const bodies = [
+      await (await call("GET", `/api/editorial/content/${project.id}`)).json(),
+      (await (await call("GET", "/api/editorial/spotlights")).json())[0],
+      await (await call("GET", `/api/content/ep-${project.id}`)).json(),
+    ];
+    for (const body of bodies) {
+      expect(body.title).toBe("Live");
+      expect(Object.keys(body).filter(k => INTERNAL.includes(k))).toEqual([]);
+    }
+    const editorCopy = await (await call("GET", `/api/editorial/projects/${project.id}`, { role: "editor" })).json();
+    expect(editorCopy.editorialNotes).toBe("private note");
   });
 });
