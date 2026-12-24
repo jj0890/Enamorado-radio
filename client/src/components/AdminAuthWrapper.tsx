@@ -31,6 +31,8 @@ import EditorialProjectEditor from "@/pages/admin/EditorialProjectEditor";
 import EditorialContentMapper from "@/pages/admin/EditorialContentMapper";
 import EditorialMediaLibrary from "@/pages/admin/EditorialMediaLibrary";
 import AdminMagazineSubmissions from "@/pages/magazine-admin-submissions";
+import StaffAdmin from "@/pages/staff/StaffAdmin";
+import MyAccount from "@/pages/staff/MyAccount";
 import { useLocation, Link } from "wouter";
 import { ShieldAlert } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -55,6 +57,7 @@ const ADMIN_ONLY_ROUTES = [
   '/admin/stats',
   '/admin/azuracast-upload',
   '/admin/mix-manager',
+  '/admin/staff',
 ];
 
 // Access Denied component for non-admins trying to access admin-only pages
@@ -111,7 +114,11 @@ export default function AdminAuthWrapper() {
   });
 
 
+  // Nothing cached for the previous person may show to the next one
+  const forgetStaffData = () => queryClient.removeQueries({ predicate: q => q.queryKey[0] !== '/api/admin/auth' });
+
   const handleLogin = async () => {
+    forgetStaffData();
     await refetch();
   };
 
@@ -124,6 +131,7 @@ export default function AdminAuthWrapper() {
       });
       
       // Clear cache and refetch
+      forgetStaffData();
       queryClient.setQueryData(['/api/admin/auth'], { authenticated: false });
       queryClient.invalidateQueries({ queryKey: ['/api/admin/auth'] });
       await refetch();
@@ -164,6 +172,13 @@ export default function AdminAuthWrapper() {
     // Check if route is admin-only using prefix matching to catch nested routes
     const isAdminOnlyRoute = ADMIN_ONLY_ROUTES.some(route => normalizedPath.startsWith(route));
     const isAdmin = authData?.role === 'admin';
+
+    if (normalizedPath === '/admin/account') return <MyAccount />;
+
+    // Contributors and viewers never see the newsroom or station screens
+    if (authData?.role !== 'admin' && authData?.role !== 'editor') {
+      return <MyAccount />;
+    }
     
     if (isAdminOnlyRoute && !isAdmin) {
       console.log('🚫 Access denied: User role', authData?.role, 'cannot access', normalizedPath);
@@ -176,11 +191,13 @@ export default function AdminAuthWrapper() {
       if (authData?.role === 'editor') {
         return <EditorDashboard onLogout={handleLogout} currentUser={authData.user || ""} />;
       }
-      // Admins, contributors, and viewers get full admin dashboard
+      // Admins get the full dashboard
       return <AdminDashboard onLogout={handleLogout} currentUser={authData.user || ""} />;
     }
     
     switch (normalizedPath) {
+      case '/admin/staff':
+        return <StaffAdmin />;
       case '/admin/community':
         return <AdminCommunity />;
       case '/admin/mix-submissions':

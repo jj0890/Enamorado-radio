@@ -704,6 +704,12 @@ class MemStorage implements IStorage {
       id: this.nextId++,
       createdAt: new Date(),
       role: admin.role || 'admin',
+      displayName: admin.displayName ?? null,
+      email: admin.email ?? null,
+      bio: admin.bio ?? null,
+      avatarUrl: admin.avatarUrl ?? null,
+      active: admin.active ?? true,
+      sessionVersion: admin.sessionVersion ?? 0,
     };
     this.admins.push(newAdmin);
     return newAdmin;

@@ -13,14 +13,17 @@ import { network } from "../server/editorial/scrapeTarget";
 // outbound notifications are replaced.
 const h = vi.hoisted(() => ({ db: null as any }));
 vi.mock("../server/db", () => ({ get db() { return h.db; } }));
-vi.mock("../server/adminAuth", () => ({
-  requireAdmin: (req: any, res: any, next: any) => {
+vi.mock("../server/adminAuth", () => {
+  const requireSignedIn = (req: any, res: any, next: any) => {
     const role = req.headers["x-test-role"];
     if (!role) return res.status(401).json({ error: "unauthorized" });
-    req.admin = { user: "tester", role };
+    req.admin = { id: 1, user: "tester", displayName: "Tester", role };
     next();
-  },
-}));
+  };
+  const requireAdmin = (req: any, res: any, next: any) => requireSignedIn(req, res, () =>
+    ["editor", "admin"].includes(req.admin.role) ? next() : res.status(403).json({ error: "forbidden" }));
+  return { requireSignedIn, requireAdmin };
+});
 vi.mock("../server/storage/r2", () => ({
   isR2Configured: () => false,
   uploadToR2: vi.fn(),

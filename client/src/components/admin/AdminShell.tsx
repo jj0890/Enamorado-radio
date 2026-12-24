@@ -2,6 +2,7 @@ import { useState, type ComponentType, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
+import { whoamiQuery } from "@/lib/staffApi";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -106,6 +107,7 @@ const adminNavSections: NavSection[] = [
     title: "System",
     defaultOpen: false,
     items: [
+      { href: "/admin/staff", label: "Staff", icon: Users, roles: ['admin'] },
       { href: "/admin/settings", label: "Settings", icon: Settings },
       { href: "/admin/backups", label: "Backups", icon: Database },
       { href: "/admin/danger-zone", label: "Danger Zone", icon: AlertTriangle, roles: ['admin'] },
@@ -129,12 +131,16 @@ export default function AdminShell({
   title, 
   subtitle,
   breadcrumbs = [],
-  currentUser = "admin",
-  userRole = "admin",
+  currentUser: currentUserProp,
+  userRole: userRoleProp,
   onLogout,
   actions
 }: AdminShellProps) {
   const [location] = useLocation();
+  // Show who is actually signed in, even on pages that don't pass it down
+  const { data: whoami } = useQuery(whoamiQuery);
+  const currentUser = whoami?.displayName ?? currentUserProp ?? "";
+  const userRole: 'admin' | 'editor' = whoami?.role === 'admin' ? 'admin' : whoami?.role ? 'editor' : userRoleProp ?? 'editor';
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => {
@@ -240,15 +246,17 @@ export default function AdminShell({
 
       {/* User Section */}
       <div className="border-t border-gray-800 p-4">
-        <div className="flex items-center gap-3 mb-3">
+        <Link href="/admin/account">
+        <div className="flex items-center gap-3 mb-3 cursor-pointer" title="My account">
           <div className="w-8 h-8 bg-navy rounded-full flex items-center justify-center text-white text-sm font-bold">
             {currentUser.charAt(0).toUpperCase()}
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium text-white truncate">{currentUser}</p>
-            <p className="text-xs text-gray-400 capitalize">{userRole}</p>
+            <p className="text-xs text-gray-400 capitalize">{userRole} · My account</p>
           </div>
         </div>
+        </Link>
         <div className="flex gap-2">
           <Link href="/" className="flex-1">
             <Button variant="outline" size="sm" className="w-full text-xs bg-transparent border-gray-700 text-gray-300 hover:bg-gray-800 hover:text-white" data-testid="button-back-to-home">

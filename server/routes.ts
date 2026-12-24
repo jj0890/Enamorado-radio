@@ -22,6 +22,7 @@ import { toPublicResident, isPubliclyListed } from "./publicResidents";
 import multer from "multer";
 import { sanitizeText, sanitizeUrl, sanitizeFilename } from "./sanitization";
 import { registerEditorialRoutes } from "./editorialRouter";
+import { registerStaffRoutes } from "./staff/routes";
 import { registerMagazineRoutes } from "./magazineRoutes";
 import path from "path";
 import fs from "fs";
@@ -89,6 +90,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/admin/logout', logoutAdmin);
   app.get('/api/admin/auth', checkAuth);
   app.get('/api/admin/whoami', whoamiHandler); // magazine admin pages use this path
+  registerStaffRoutes(app);
 
   // Public user auth
   app.post('/api/auth/signup', signupHandler);

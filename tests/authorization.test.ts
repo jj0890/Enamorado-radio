@@ -86,6 +86,9 @@ const ADMIN_WRITES = `
   post   /api/contributors
   patch  /api/contributors/:id
   delete /api/contributors/:id
+  post   /api/staff
+  patch  /api/staff/:id
+  post   /api/staff/:id/link
 `;
 
 const EDITOR_WRITES = `
@@ -157,10 +160,18 @@ const EDITOR_WRITES = `
   patch  /api/issues/:id
 `;
 
+// Staff self-service, open to every working account
+const CONTRIBUTOR_WRITES = `
+  patch  /api/staff/me
+  post   /api/staff/me/password
+`;
+
 // Writes open to visitors: sign-in, submissions, likes and view counts
 const PUBLIC_WRITES = `
   post /api/admin/login
   post /api/admin/logout
+  post /api/staff/setup
+  post /api/staff/setup/check
   post /api/auth/signup
   post /api/auth/login
   post /api/auth/logout
@@ -191,6 +202,7 @@ const list = (block: string) =>
 const staffWrites: [string, Role][] = [
   ...list(ADMIN_WRITES).map(route => [route, "admin"] as [string, Role]),
   ...list(EDITOR_WRITES).map(route => [route, "editor"] as [string, Role]),
+  ...list(CONTRIBUTOR_WRITES).map(route => [route, "contributor"] as [string, Role]),
 ];
 
 let app: express.Express;
@@ -230,14 +242,14 @@ const registrations = (route: string) => {
 };
 
 /** Runs only the route's first middleware and reports what it decided. */
-function guard(handle: any, cookie?: string): number | "allowed" {
+async function guard(handle: any, cookie?: string): Promise<number | "allowed"> {
   let outcome: number | "allowed" = 0;
   const res: any = {
     status(code: number) { outcome = code; return res; },
     json() { return res; },
     clearCookie() {},
   };
-  handle({ cookies: cookie ? { radio_admin: cookie } : {}, headers: {} }, res, () => { outcome = "allowed"; });
+  await handle({ cookies: cookie ? { radio_admin: cookie } : {}, headers: {} }, res, () => { outcome = "allowed"; });
   return outcome;
 }
 
@@ -253,7 +265,7 @@ describe("write routes", () => {
     expect([...registered].sort()).toEqual([...listed].sort());
   });
 
-  it("refuse anonymous, forged and expired sessions", () => {
+  it("refuse anonymous, forged and expired sessions", async () => {
     const forge = (secret: string, exp: number) => {
       const payload = JSON.stringify({ user: "x", role: "admin", exp });
       const signature = createHmac("sha256", secret).update(payload).digest("base64");
@@ -263,27 +275,27 @@ describe("write routes", () => {
     const bad = [undefined, "garbage", forge("wrong-secret", Date.now() + 60_000), forge(secret, Date.now() - 1000)];
     for (const [route] of staffWrites) {
       for (const handle of registrations(route)) {
-        for (const cookie of bad) expect(guard(handle, cookie), route).toBe(401);
+        for (const cookie of bad) expect(await guard(handle, cookie), route).toBe(401);
       }
     }
   });
 
-  it("keep resident routes closed to visitors and staff logins", () => {
+  it("keep resident routes closed to visitors and staff logins", async () => {
     for (const route of list(RESIDENT_WRITES)) {
       for (const handle of registrations(route)) {
-        expect(guard(handle), route).toBe(401);
-        expect(guard(handle, cookies.admin), route).toBe(401);
+        expect(await guard(handle), route).toBe(401);
+        expect(await guard(handle, cookies.admin), route).toBe(401);
       }
     }
   });
 
-  it.each(ROLES)("allow a %s only what that role covers", (role) => {
+  it.each(ROLES)("allow a %s only what that role covers", async (role) => {
     const level = (r: Role) => ROLES.indexOf(r);
     for (const [route, minimum] of staffWrites) {
       // These two admit editors at the middleware and are tested over HTTP below
       const required = CHECKED_IN_HANDLER.includes(route) ? "editor" : minimum;
       for (const handle of registrations(route)) {
-        expect(guard(handle, cookies[role]), `${role}: ${route}`)
+        expect(await guard(handle, cookies[role]), `${role}: ${route}`)
           .toBe(level(role) >= level(required) ? "allowed" : 403);
       }
     }
@@ -302,6 +314,40 @@ describe("write routes", () => {
       expect(res.status, route).toBe(403);
     }
     await new Promise(r => server.close(r));
+  });
+
+  it("keep newsroom-wide reads closed to contributors and viewers", async () => {
+    const reads = ["/api/admin/stats", "/api/admin/settings", "/api/admin/backups", "/api/admin/residents",
+      "/api/resident-applications", "/api/admin/episode-submissions", "/api/admin/mixes", "/api/magazine/pitches", "/api/staff"];
+    for (const route of reads) {
+      const handles = registrations(`get ${route}`);
+      expect(handles.length, route).toBeGreaterThan(0);
+      for (const handle of handles) {
+        for (const role of ["viewer", "contributor"] as Role[]) {
+          expect(await guard(handle, cookies[role]), `${role}: ${route}`).toBe(403);
+        }
+      }
+    }
+  });
+
+  it("drop a session as soon as the account is deactivated or signed out everywhere", async () => {
+    const handle = registrations("patch /api/staff/me")[0];
+    const account = [...h.accounts.values()].find(a => a.role === "editor")!;
+    expect(await guard(handle, cookies.editor)).toBe("allowed");
+    account.active = false;
+    expect(await guard(handle, cookies.editor)).toBe(401);
+    account.active = true;
+    account.sessionVersion = 1;
+    expect(await guard(handle, cookies.editor)).toBe(401);
+    delete account.sessionVersion;
+  });
+
+  it("apply the account's current role, not the one it signed in with", async () => {
+    const handle = registrations("post /api/editorial/content-mapping")[0];
+    const account = [...h.accounts.values()].find(a => a.role === "editor")!;
+    account.role = "contributor";
+    expect(await guard(handle, cookies.editor)).toBe(403);
+    account.role = "editor";
   });
 
   it("leave the matching playback reads open to visitors", async () => {

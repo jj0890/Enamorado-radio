@@ -33,7 +33,7 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
 | Variable | Purpose | Required |
 |----------|---------|----------|
 | `DATABASE_URL` | Postgres connection string (**Neon**, see §4) | Yes: boot fails without it |
-| `SESSION_SECRET` | HMAC key for admin/resident session cookies | Yes: set a long random value |
+| `SESSION_SECRET` | HMAC key for admin/resident session cookies | Yes: set a long random value. Production refuses to start without it |
 | `ADMIN_USER`, `ADMIN_PASS` | First admin created on an empty DB | Yes for first boot |
 | `FILES_DIR` | Persistent folder for uploaded audio, artwork and avatars (see §5) | Yes in production |
 | `PORT` | Listen port | No |
@@ -54,8 +54,11 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
   ```bash
   DATABASE_URL=... npm run db:push
   ```
-  On first boot the app creates initial staff accounts. Set `ADMIN_USER`/`ADMIN_PASS`, then review
-  the account list and change or remove anything you did not create yourself.
+  On first boot the app creates one administrator from `ADMIN_USER`/`ADMIN_PASS` (in production it
+  creates none if `ADMIN_PASS` is empty). Everyone else is invited from **Admin → Staff**.
+- **Upgrading an existing database for staff accounts:** run `npm run db:push` before starting the new
+  code, or nobody can sign in. It only adds columns to `admins` and a `staff_tokens` table. Back up
+  first, or rehearse on a Neon branch, and read what drizzle-kit proposes before accepting it.
 - **Legacy data:** two one-time imports for records that predate the database. Neither runs
   automatically, and both are safe to re-run.
   - `npm run db:import-local` copies episode submissions and album data from `./data/*.json`. **Run it
@@ -99,6 +102,12 @@ can be up to 500 MB and nothing is deleted automatically.
 - Files uploaded before `FILES_DIR` was set stay in the app folder. Copy `uploads/`, `public/artwork/`
   and `public/avatars/` onto the volume and update stored paths before discarding that folder.
 - Resident audio submitted before this change went to `/tmp` and may already be gone.
+
+### Staff accounts
+
+Administrators create accounts under **Admin → Staff** and send each person a one-time link (there is
+no email sending). Invitations last 72 hours, resets 2 hours. Deactivating an account or changing its
+role applies to open sessions immediately and keeps the person's published work.
 
 ## 6. External services
 
@@ -168,6 +177,9 @@ Use a **private staging** deployment first, then promote.
 ## 12. Before a public launch
 
 - Complete the private pre-launch security checklist and rotate all credentials.
+- Review **Admin → Staff**: deactivate accounts nobody uses (older builds created `editor1`
+  automatically) and have everyone set a new password. Passwords set before hashing was added stay
+  readable in the database until changed.
 - Set up the backups in §9 and complete one test restore.
 - The database driver currently requires Neon.
 - The AzuraCast address needs a domain with HTTPS.

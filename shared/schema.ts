@@ -297,6 +297,25 @@ export const admins = pgTable("admins", {
   password: text("password").notNull(),
   role: text("role").notNull().default("admin"), // viewer, contributor, editor, admin
   createdAt: timestamp("created_at").defaultNow(),
+  // Public identity, shown with bylines
+  displayName: text("display_name"),
+  bio: text("bio"),
+  avatarUrl: text("avatar_url"),
+  // Private account details, never sent to readers
+  email: text("email"),
+  active: boolean("active").notNull().default(true),
+  sessionVersion: integer("session_version").notNull().default(0), // bumped to sign an account out everywhere
+});
+
+// One-time links for first-time password setup and resets. Only a hash of the link's secret is stored.
+export const staffTokens = pgTable("staff_tokens", {
+  id: serial("id").primaryKey(),
+  adminId: integer("admin_id").notNull().references(() => admins.id),
+  tokenHash: text("token_hash").notNull().unique(),
+  purpose: text("purpose").notNull(), // invite | reset
+  expiresAt: timestamp("expires_at").notNull(),
+  usedAt: timestamp("used_at"),
+  createdAt: timestamp("created_at").defaultNow(),
 });
 
 // System Settings - Configuration for integrations

@@ -51,6 +51,7 @@ import AboutPageEnhanced from "./pages/AboutPageEnhanced";
 import PhotoshootTemplate from "./pages/editorial-templates/PhotoshootTemplate";
 import InterviewTemplate from "./pages/editorial-templates/InterviewTemplate";
 import EssayTemplate from "./pages/editorial-templates/EssayTemplate";
+import StaffSetup from "./pages/staff/StaffSetup";
 import { Toaster } from "@/components/ui/toaster";
 import AnnouncementBar from "@/components/AnnouncementBar";
 import { UserProvider } from "@/contexts/UserContext";
@@ -119,6 +120,7 @@ function Router() {
       {/* ── Platform ── */}
       <Route path="/explore">{() => <Redirect to="/community" />}</Route>
       <Route path="/discover" component={Discover} />
+      <Route path="/staff/setup" component={StaffSetup} />
       <Route path="/editor" component={AdminAuthWrapper} />
       <Route path="/admin" component={AdminAuthWrapper} />
       <Route path="/admin/*" component={AdminAuthWrapper} />

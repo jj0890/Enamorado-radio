@@ -1,6 +1,6 @@
 // Role-based access control system
 import { Request, Response, NextFunction } from 'express';
-import { requireAdmin } from './adminAuth';
+import { requireSignedIn } from './adminAuth';
 
 // Role hierarchy definition
 export const roleHierarchy = {
@@ -26,8 +26,8 @@ export interface AuthenticatedUser {
  */
 export function requireRole(minRole: UserRole) {
   return (req: Request, res: Response, next: NextFunction) => {
-    // First, check admin authentication using the same system as requireAdmin
-    requireAdmin(req, res, () => {
+    // First, confirm the account is signed in and still active
+    return requireSignedIn(req, res, () => {
       // If we reach here, admin is authenticated
       const admin = (req as any).admin;
       
