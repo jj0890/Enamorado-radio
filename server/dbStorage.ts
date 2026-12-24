@@ -12,6 +12,26 @@ import {
   admins,
   settings,
   contributors,
+  episodeSubmissions,
+  albumSuggestions,
+  albumVotes,
+  albumPicks,
+  albumPickItems,
+  albumSuggestionNotes,
+  currentPlayback,
+  EpisodeSubmission,
+  InsertEpisodeSubmission,
+  AlbumSuggestion,
+  InsertAlbumSuggestion,
+  AlbumVote,
+  AlbumPick,
+  InsertAlbumPick,
+  AlbumPickItem,
+  InsertAlbumPickItem,
+  AlbumSuggestionNote,
+  InsertAlbumSuggestionNote,
+  CurrentPlayback,
+  InsertCurrentPlayback,
   Show,
   Episode,
   Guide,
@@ -36,8 +56,22 @@ import {
   InsertAdmin,
   InsertContributor,
 } from "../shared/schema";
-import { eq, and, desc, asc, or, sql, ilike } from "drizzle-orm";
+import { eq, and, desc, asc, or, sql, ilike, getTableColumns, type Table } from "drizzle-orm";
 import { FileStorage } from "./persistentStorage";
+
+/**
+ * Keeps only real columns (some routes pass the request body straight through), never lets an
+ * update change id or createdAt, and turns ISO strings into Dates for timestamp columns.
+ */
+function columnsOnly<T extends Table>(table: T, updates: object): Record<string, any> {
+  const columns = getTableColumns(table) as Record<string, { dataType: string }>;
+  const out: Record<string, any> = {};
+  for (const [key, value] of Object.entries(updates)) {
+    if (key === "id" || key === "createdAt" || value === undefined || !columns[key]) continue;
+    out[key] = columns[key].dataType === "date" && typeof value === "string" ? new Date(value) : value;
+  }
+  return out;
+}
 
 export class DrizzleStorage extends FileStorage {
   // ─── Shows ────────────────────────────────────────────────────────────────
@@ -713,6 +747,292 @@ export class DrizzleStorage extends FileStorage {
 
   async updateMixRoutingStatus(id: number, updates: Partial<MixSubmission>): Promise<MixSubmission> {
     return this.updateMixSubmission(id, updates);
+  }
+
+  // ─── Episode submissions ──────────────────────────────────────────────────
+
+  async getEpisodeSubmissions(filters?: { status?: string; residentId?: number; limit?: number }): Promise<EpisodeSubmission[]> {
+    const query = db
+      .select()
+      .from(episodeSubmissions)
+      .where(and(
+        filters?.status ? eq(episodeSubmissions.status, filters.status) : undefined,
+        filters?.residentId ? eq(episodeSubmissions.residentId, filters.residentId) : undefined,
+      ))
+      .orderBy(desc(episodeSubmissions.submittedAt), desc(episodeSubmissions.id));
+    return filters?.limit ? query.limit(filters.limit) : query;
+  }
+
+  async getEpisodeSubmissionById(id: number): Promise<EpisodeSubmission | undefined> {
+    const [row] = await db.select().from(episodeSubmissions).where(eq(episodeSubmissions.id, id));
+    return row;
+  }
+
+  async createEpisodeSubmission(submission: InsertEpisodeSubmission): Promise<EpisodeSubmission> {
+    const [row] = await db.insert(episodeSubmissions).values(submission).returning();
+    return row;
+  }
+
+  async updateEpisodeSubmission(id: number, updates: Partial<EpisodeSubmission>): Promise<EpisodeSubmission> {
+    const [row] = await db
+      .update(episodeSubmissions)
+      .set({ ...columnsOnly(episodeSubmissions, updates), updatedAt: new Date() })
+      .where(eq(episodeSubmissions.id, id))
+      .returning();
+    if (!row) throw new Error("Episode submission not found");
+    return row;
+  }
+
+  async deleteEpisodeSubmission(id: number): Promise<void> {
+    const rows = await db.delete(episodeSubmissions).where(eq(episodeSubmissions.id, id)).returning();
+    if (!rows.length) throw new Error("Episode submission not found");
+  }
+
+  // ─── Album recommendations ────────────────────────────────────────────────
+
+  async getAlbumSuggestions(filters?: { status?: string; limit?: number }): Promise<AlbumSuggestion[]> {
+    const query = db
+      .select()
+      .from(albumSuggestions)
+      .where(filters?.status ? eq(albumSuggestions.status, filters.status) : undefined)
+      .orderBy(desc(albumSuggestions.createdAt), desc(albumSuggestions.id));
+    return filters?.limit ? query.limit(filters.limit) : query;
+  }
+
+  async getAlbumSuggestionById(id: number): Promise<AlbumSuggestion | undefined> {
+    const [row] = await db.select().from(albumSuggestions).where(eq(albumSuggestions.id, id));
+    return row;
+  }
+
+  async getAlbumSuggestion(id: number): Promise<AlbumSuggestion | undefined> {
+    return this.getAlbumSuggestionById(id);
+  }
+
+  async createAlbumSuggestion(
+    data: InsertAlbumSuggestion,
+    mbData?: { musicbrainzId: string; releaseGroupId: string; coverArtUrl: string | null; artist: string; title: string },
+    spotifyUrl?: string,
+  ): Promise<AlbumSuggestion> {
+    const [row] = await db
+      .insert(albumSuggestions)
+      .values({
+        ...data,
+        artist: mbData?.artist || data.artist,
+        title: mbData?.title || data.title,
+        musicbrainzId: mbData?.musicbrainzId || null,
+        releaseGroupId: mbData?.releaseGroupId || null,
+        coverArtUrl: mbData?.coverArtUrl || null,
+        spotifyUrl: spotifyUrl || null,
+        status: "pending",
+      })
+      .returning();
+    return row;
+  }
+
+  async updateAlbumSuggestion(id: number, updates: Partial<AlbumSuggestion>): Promise<AlbumSuggestion> {
+    const [row] = await db
+      .update(albumSuggestions)
+      .set(columnsOnly(albumSuggestions, updates))
+      .where(eq(albumSuggestions.id, id))
+      .returning();
+    if (!row) throw new Error("Album suggestion not found");
+    return row;
+  }
+
+  async deleteAlbumSuggestion(id: number): Promise<void> {
+    await db.transaction(async tx => {
+      const used = await tx.select({ id: albumPickItems.id }).from(albumPickItems).where(eq(albumPickItems.suggestionId, id));
+      if (used.length) throw new Error("This album is on a list. Remove it from the list first.");
+      await tx.delete(albumVotes).where(eq(albumVotes.suggestionId, id));
+      await tx.delete(albumSuggestionNotes).where(eq(albumSuggestionNotes.suggestionId, id));
+      const rows = await tx.delete(albumSuggestions).where(eq(albumSuggestions.id, id)).returning();
+      if (!rows.length) throw new Error("Album suggestion not found");
+    });
+  }
+
+  async voteOnAlbumSuggestion(suggestionId: number, voterUsername: string, value: 1 | -1): Promise<AlbumVote> {
+    return db.transaction(async tx => {
+      await tx.delete(albumVotes).where(and(eq(albumVotes.suggestionId, suggestionId), eq(albumVotes.voterUsername, voterUsername)));
+      const [row] = await tx.insert(albumVotes).values({ suggestionId, voterUsername, value }).returning();
+      return row;
+    });
+  }
+
+  async getAlbumVotesForSuggestion(suggestionId: number): Promise<AlbumVote[]> {
+    return db.select().from(albumVotes).where(eq(albumVotes.suggestionId, suggestionId)).orderBy(asc(albumVotes.id));
+  }
+
+  async getAlbumSuggestionsWithVotes(): Promise<Array<AlbumSuggestion & { voteCount: number; approvalCount: number; votes: AlbumVote[] }>> {
+    const [suggestions, allVotes] = await Promise.all([
+      db.select().from(albumSuggestions).orderBy(asc(albumSuggestions.id)),
+      db.select().from(albumVotes).orderBy(asc(albumVotes.id)),
+    ]);
+    return suggestions.map(suggestion => {
+      const votes = allVotes.filter(v => v.suggestionId === suggestion.id);
+      return {
+        ...suggestion,
+        voteCount: votes.reduce((sum, v) => sum + v.value, 0),
+        approvalCount: votes.filter(v => v.value > 0).length,
+        votes,
+      };
+    });
+  }
+
+  async addAlbumSuggestionNote(data: InsertAlbumSuggestionNote): Promise<AlbumSuggestionNote> {
+    const [row] = await db.insert(albumSuggestionNotes).values(data).returning();
+    return row;
+  }
+
+  async getAlbumSuggestionNotes(suggestionId: number): Promise<AlbumSuggestionNote[]> {
+    return db
+      .select()
+      .from(albumSuggestionNotes)
+      .where(eq(albumSuggestionNotes.suggestionId, suggestionId))
+      .orderBy(asc(albumSuggestionNotes.createdAt), asc(albumSuggestionNotes.id));
+  }
+
+  // ─── Album lists ──────────────────────────────────────────────────────────
+
+  async createAlbumPick(data: InsertAlbumPick): Promise<AlbumPick> {
+    const [row] = await db
+      .insert(albumPicks)
+      .values({ ...data, listType: data.listType || "monthly", isPublished: false })
+      .returning();
+    return row;
+  }
+
+  async getAlbumPickByMonth(month: string): Promise<AlbumPick | undefined> {
+    const [row] = await db.select().from(albumPicks).where(eq(albumPicks.month, month));
+    return row;
+  }
+
+  async getAlbumPickById(id: number): Promise<AlbumPick | undefined> {
+    const [row] = await db.select().from(albumPicks).where(eq(albumPicks.id, id));
+    return row;
+  }
+
+  async getPublishedAlbumPicks(): Promise<AlbumPick[]> {
+    return db.select().from(albumPicks).where(eq(albumPicks.isPublished, true)).orderBy(desc(albumPicks.publishedAt), desc(albumPicks.id));
+  }
+
+  async getDraftAlbumPicks(): Promise<AlbumPick[]> {
+    return db
+      .select()
+      .from(albumPicks)
+      .where(sql`${albumPicks.isPublished} is not true`)
+      .orderBy(desc(albumPicks.createdAt), desc(albumPicks.id));
+  }
+
+  async updateAlbumPick(id: number, updates: Partial<AlbumPick>): Promise<AlbumPick> {
+    const [row] = await db.update(albumPicks).set(columnsOnly(albumPicks, updates)).where(eq(albumPicks.id, id)).returning();
+    if (!row) throw new Error("Album pick not found");
+    return row;
+  }
+
+  async publishAlbumPick(pickId: number): Promise<AlbumPick> {
+    return this.updateAlbumPick(pickId, { isPublished: true, publishedAt: new Date() });
+  }
+
+  async deleteAlbumPick(pickId: number): Promise<void> {
+    await db.transaction(async tx => {
+      await tx.delete(albumPickItems).where(eq(albumPickItems.pickId, pickId));
+      await tx.delete(albumPicks).where(eq(albumPicks.id, pickId));
+    });
+  }
+
+  async addAlbumToPickDraft(data: InsertAlbumPickItem): Promise<AlbumPickItem> {
+    const [row] = await db.insert(albumPickItems).values({ ...data, addedBy: data.addedBy || "" }).returning();
+    return row;
+  }
+
+  async getAlbumPickItems(pickId: number): Promise<AlbumPickItem[]> {
+    return db.select().from(albumPickItems).where(eq(albumPickItems.pickId, pickId)).orderBy(asc(albumPickItems.rank), asc(albumPickItems.id));
+  }
+
+  async getAlbumPickItemById(id: number): Promise<AlbumPickItem | undefined> {
+    const [row] = await db.select().from(albumPickItems).where(eq(albumPickItems.id, id));
+    return row;
+  }
+
+  async updateAlbumPickItem(id: number, updates: Partial<AlbumPickItem>): Promise<AlbumPickItem> {
+    const [row] = await db
+      .update(albumPickItems)
+      .set(columnsOnly(albumPickItems, updates))
+      .where(eq(albumPickItems.id, id))
+      .returning();
+    if (!row) throw new Error("Album pick item not found");
+    return row;
+  }
+
+  async deleteAlbumPickItem(id: number): Promise<void> {
+    await db.delete(albumPickItems).where(eq(albumPickItems.id, id));
+  }
+
+  async getPublishedAlbumPickWithItems(month: string): Promise<(AlbumPick & { items: Array<AlbumPickItem & { album: AlbumSuggestion }> }) | null> {
+    const pick = await this.getAlbumPickByMonth(month);
+    if (!pick?.isPublished) return null;
+    return { ...pick, items: await this.itemsWithAlbums(pick.id) };
+  }
+
+  async getYearEndLists(): Promise<AlbumPick[]> {
+    return db.select().from(albumPicks).where(eq(albumPicks.listType, "yearly")).orderBy(desc(albumPicks.createdAt), desc(albumPicks.id));
+  }
+
+  async getYearEndListBySlug(slug: string): Promise<AlbumPick | undefined> {
+    const [row] = await db.select().from(albumPicks).where(and(eq(albumPicks.slug, slug), eq(albumPicks.listType, "yearly")));
+    return row;
+  }
+
+  async getYearEndListWithItems(slug: string): Promise<(AlbumPick & { items: Array<AlbumPickItem & { album: AlbumSuggestion }> }) | null> {
+    const pick = await this.getYearEndListBySlug(slug);
+    if (!pick) return null;
+    return { ...pick, items: await this.itemsWithAlbums(pick.id) };
+  }
+
+  private async itemsWithAlbums(pickId: number): Promise<Array<AlbumPickItem & { album: AlbumSuggestion }>> {
+    const rows = await db
+      .select({ item: albumPickItems, album: albumSuggestions })
+      .from(albumPickItems)
+      .innerJoin(albumSuggestions, eq(albumPickItems.suggestionId, albumSuggestions.id))
+      .where(eq(albumPickItems.pickId, pickId))
+      .orderBy(asc(albumPickItems.rank), asc(albumPickItems.id));
+    return rows.map(r => ({ ...r.item, album: r.album }));
+  }
+
+  // ─── Now playing and likes ────────────────────────────────────────────────
+
+  async getCurrentPlayback(): Promise<CurrentPlayback | undefined> {
+    const [row] = await db.select().from(currentPlayback).where(eq(currentPlayback.id, 1));
+    return row;
+  }
+
+  async updateCurrentPlayback(playback: InsertCurrentPlayback): Promise<CurrentPlayback> {
+    const values = {
+      title: playback.title,
+      artist: playback.artist || null,
+      artwork: playback.artwork || null,
+      episodeId: playback.episodeId || null,
+      mixId: playback.mixId || null,
+      trackUrl: playback.trackUrl || null,
+      isLive: playback.isLive ?? null,
+      startTime: new Date(),
+    };
+    const [row] = await db
+      .insert(currentPlayback)
+      .values({ id: 1, ...values })
+      .onConflictDoUpdate({ target: currentPlayback.id, set: values })
+      .returning();
+    return row;
+  }
+
+  async likePlaylistSubmission(id: number): Promise<PlaylistSubmission> {
+    const [row] = await db
+      .update(playlistSubmissions)
+      .set({ likes: sql`coalesce(${playlistSubmissions.likes}, 0) + 1`, updatedAt: new Date() })
+      .where(eq(playlistSubmissions.id, id))
+      .returning();
+    if (!row) throw new Error("Playlist submission not found");
+    return row;
   }
 }
 
