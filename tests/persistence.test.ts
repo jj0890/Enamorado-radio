@@ -121,23 +121,52 @@ describe("survives hosting changes", () => {
 });
 
 describe("importing the old local files", () => {
-  it("copies records once, keeps ids, skips orphans and leaves room for new rows", async () => {
+  const legacy = async (files: Record<string, unknown>) => {
     const dir = await mkdtemp(path.join(root, "legacy-"));
-    const put = (name: string, rows: unknown) => writeFile(path.join(dir, `${name}.json`), JSON.stringify(rows));
-    await put("albumSuggestions", [{ id: 40, artist: "Old", title: "Record", suggestedBy: "fixture", status: "accepted", createdAt: "2026-01-01T00:00:00.000Z" }]);
-    await put("albumVotes", [
-      { id: 41, suggestionId: 40, voterUsername: "one", value: 1 },
-      { id: 42, suggestionId: 12345, voterUsername: "one", value: 1 },
-    ]);
+    for (const [name, rows] of Object.entries(files)) await writeFile(path.join(dir, `${name}.json`), JSON.stringify(rows));
+    return dir;
+  };
+  const old = { id: 40, artist: "Old", title: "Record", suggestedBy: "fixture", status: "accepted", createdAt: "2026-01-01T00:00:00.000Z" };
+  const vote = { id: 41, suggestionId: 40, voterUsername: "one", value: 1, createdAt: "2026-01-02T00:00:00.000Z" };
+  const orphan = { ...vote, id: 42, suggestionId: 12345 };
+  const count = async () => (await storage.getAlbumSuggestions()).length;
+
+  it("reports a dry run without writing anything", async () => {
     const { importLocalCollections } = await import("../server/importLocalCollections");
+    const before = await count();
+    const report = await importLocalCollections(await legacy({ albumSuggestions: [old], albumVotes: [vote] }), { dryRun: true });
+    expect(report.find(r => r.collection === "albumVotes")?.imported).toEqual([41]);
+    expect(await count()).toBe(before);
+  });
+
+  it("copies records once, keeps ids, skips orphans and leaves room for new rows", async () => {
+    const { importLocalCollections } = await import("../server/importLocalCollections");
+    const dir = await legacy({ albumSuggestions: [old], albumVotes: [vote, orphan] });
 
     const first = await importLocalCollections(dir);
-    expect(first.find(r => r.collection === "albumVotes")).toMatchObject({ found: 2, imported: 1, skipped: [42] });
+    expect(first.find(r => r.collection === "albumVotes")).toMatchObject({ found: 2, imported: [41], orphaned: [42] });
+    await storage.updateAlbumSuggestion(40, { status: "rejected" }); // edited after the import
     const second = await importLocalCollections(dir);
-    expect(second.find(r => r.collection === "albumSuggestions")).toMatchObject({ imported: 0, skipped: [40] });
+    expect(second.find(r => r.collection === "albumSuggestions")).toMatchObject({ imported: [], alreadyThere: 1 });
+    expect((await storage.getAlbumSuggestionById(40)).status).toBe("rejected");
+    expect(await storage.getAlbumVotesForSuggestion(40)).toHaveLength(1);
 
     expect((await storage.getAlbumSuggestionById(40)).createdAt.toISOString()).toBe("2026-01-01T00:00:00.000Z");
     const next = await storage.createAlbumSuggestion({ artist: "New", title: "One", suggestedBy: "fixture" });
     expect(next.id).toBeGreaterThan(40);
+  });
+
+  it("writes nothing at all when an id already belongs to a different record", async () => {
+    const { importLocalCollections } = await import("../server/importLocalCollections");
+    const taken = (await storage.getAlbumSuggestions())[0];
+    const before = await count();
+    const dir = await legacy({
+      albumSuggestions: [{ ...old, id: 900 }, { ...old, id: taken.id, title: "Someone else" }],
+      albumVotes: [{ ...vote, id: 901, suggestionId: taken.id }],
+    });
+    await expect(importLocalCollections(dir)).rejects.toThrow(`albumSuggestions id ${taken.id}`);
+    expect(await count()).toBe(before);
+    expect(await storage.getAlbumSuggestionById(900)).toBeUndefined();
+    expect((await storage.getAlbumVotesForSuggestion(taken.id)).map((v: any) => v.id)).not.toContain(901);
   });
 });

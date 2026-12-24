@@ -1,14 +1,17 @@
 /**
  * One-time copy of the episode submission and album data that used to live in ./data/*.json
- * into Postgres. Safe to re-run: rows whose id already exists are left alone. It only adds
- * rows and never touches accounts.
+ * into Postgres. It only adds rows and never touches accounts.
  *
+ *   npm run db:import-local -- --dry-run   # report what would happen, change nothing
  *   npm run db:import-local
+ *
+ * All or nothing: if the database already holds a different record under an id (or month or
+ * slug) that the files use, nothing is written. Safe to run again after a successful import.
  */
 import { readFile } from "fs/promises";
 import path from "path";
 import { pathToFileURL } from "url";
-import { sql, getTableColumns } from "drizzle-orm";
+import { eq, sql, getTableColumns } from "drizzle-orm";
 import { db } from "./db";
 import {
   albumSuggestions, albumVotes, albumPicks, albumPickItems, albumSuggestionNotes,
@@ -25,7 +28,24 @@ const COLLECTIONS = [
   { file: "episodeSubmissions", table: episodeSubmissions, name: "episode_submissions", parents: { residentId: "residents" } },
 ] as const;
 
-export interface ImportResult { collection: string; found: number; imported: number; skipped: number[] }
+export interface ImportResult { collection: string; found: number; imported: number[]; alreadyThere: number; orphaned: number[] }
+
+export class ImportConflictError extends Error {
+  constructor(public conflicts: string[]) {
+    super(`Nothing was imported. The database already holds different records:\n  ${conflicts.join("\n  ")}`);
+    this.name = "ImportConflictError";
+  }
+}
+
+class DryRun extends Error {}
+
+/** Is this database row the one in the file? Creation times never change, so prefer them. */
+function sameRecord(existing: any, row: any, columns: Record<string, { dataType: string }>) {
+  for (const stamp of ["createdAt", "submittedAt"]) {
+    if (row[stamp] && columns[stamp]) return existing[stamp]?.getTime() === new Date(row[stamp]).getTime();
+  }
+  return Object.keys(columns).every(key => columns[key].dataType === "date" || row[key] == null || JSON.stringify(existing[key]) === JSON.stringify(row[key]));
+}
 
 async function readRows(dir: string, file: string): Promise<any[]> {
   try {
@@ -37,48 +57,73 @@ async function readRows(dir: string, file: string): Promise<any[]> {
   }
 }
 
-export async function importLocalCollections(dir = path.join(process.cwd(), "data")): Promise<ImportResult[]> {
-  const ids = async (table: any) => new Set((await db.select({ id: table.id }).from(table)).map((r: any) => r.id));
+export async function importLocalCollections(
+  dir = path.join(process.cwd(), "data"),
+  { dryRun = false }: { dryRun?: boolean } = {},
+): Promise<ImportResult[]> {
+  // Read every file first, so a damaged one stops the run before the database is touched.
+  const files = await Promise.all(COLLECTIONS.map(async spec => ({ spec, rows: await readRows(dir, spec.file) })));
   const results: ImportResult[] = [];
+  const conflicts: string[] = [];
 
-  for (const spec of COLLECTIONS) {
-    const rows = await readRows(dir, spec.file);
-    const columns = getTableColumns(spec.table) as Record<string, { dataType: string }>;
-    const parents: Record<string, Set<number>> = {};
-    for (const [key, source] of Object.entries(("parents" in spec ? spec.parents : {}) as Record<string, string>)) {
-      parents[key] = await ids(source === "residents" ? residents : COLLECTIONS.find(c => c.file === source)!.table);
-    }
+  try {
+    await db.transaction(async tx => {
+      for (const { spec, rows } of files) {
+        const table = spec.table as any;
+        const columns = getTableColumns(table) as Record<string, { dataType: string }>;
+        const parents: Record<string, Set<number>> = {};
+        for (const [key, source] of Object.entries(("parents" in spec ? spec.parents : {}) as Record<string, string>)) {
+          const parent: any = source === "residents" ? residents : COLLECTIONS.find(c => c.file === source)!.table;
+          parents[key] = new Set((await tx.select({ id: parent.id }).from(parent)).map((r: any) => r.id));
+        }
 
-    let imported = 0;
-    const skipped: number[] = [];
-    for (const row of rows) {
-      if (Object.entries(parents).some(([key, known]) => !known.has(row[key]))) { skipped.push(row.id); continue; }
-      const values: Record<string, any> = {};
-      for (const [key, column] of Object.entries(columns)) {
-        const value = row[key];
-        if (value === undefined || value === null) continue;
-        values[key] = column.dataType === "date" ? new Date(value) : value;
+        const result: ImportResult = { collection: spec.file, found: rows.length, imported: [], alreadyThere: 0, orphaned: [] };
+        results.push(result);
+        for (const row of rows) {
+          if (Object.entries(parents).some(([key, known]) => !known.has(row[key]))) { result.orphaned.push(row.id); continue; }
+          const [existing] = await tx.select().from(table).where(eq(table.id, row.id));
+          if (existing) {
+            if (sameRecord(existing, row, columns)) result.alreadyThere++;
+            else conflicts.push(`${spec.file} id ${row.id}`);
+            continue;
+          }
+          const values: Record<string, any> = {};
+          for (const [key, column] of Object.entries(columns)) {
+            const value = row[key];
+            if (value === undefined || value === null) continue;
+            values[key] = column.dataType === "date" ? new Date(value) : value;
+          }
+          const added = (await tx.insert(table).values(values).onConflictDoNothing().returning()) as unknown[];
+          if (added.length) result.imported.push(row.id);
+          else conflicts.push(`${spec.file} id ${row.id} (its month or slug is already used)`);
+        }
       }
-      const added = await db.insert(spec.table).values(values as any).onConflictDoNothing().returning();
-      if (added.length) imported++; else skipped.push(row.id);
-    }
+      if (conflicts.length) throw new ImportConflictError(conflicts);
+      if (dryRun) throw new DryRun();
+    });
+  } catch (error) {
+    if (!(error instanceof DryRun)) throw error;
+    return results;
+  }
 
-    // Keep new rows from colliding with imported ids.
+  // Keep new rows from colliding with imported ids.
+  for (const { spec } of files) {
     await db.execute(sql.raw(
       `SELECT setval(pg_get_serial_sequence('${spec.name}', 'id'), (SELECT COALESCE(MAX(id), 0) + 1 FROM ${spec.name}), false)`,
     ));
-    results.push({ collection: spec.file, found: rows.length, imported, skipped });
   }
   return results;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  importLocalCollections()
+  const dryRun = process.argv.includes("--dry-run");
+  importLocalCollections(undefined, { dryRun })
     .then(results => {
+      if (dryRun) console.log("Dry run: nothing was changed.");
       for (const r of results) {
-        console.log(`${r.collection}: ${r.imported}/${r.found} imported${r.skipped.length ? `, skipped ids ${r.skipped.join(", ")} (already present or missing a parent record)` : ""}`);
+        console.log(`${r.collection}: ${r.found} in file, ${r.imported.length} ${dryRun ? "to import" : "imported"}${r.imported.length ? ` (ids ${r.imported.join(", ")})` : ""}, ${r.alreadyThere} already there${r.orphaned.length ? `, skipped ids ${r.orphaned.join(", ")} (missing a parent record)` : ""}`);
       }
       process.exit(0);
     })
-    .catch(error => { console.error("Import failed:", error.message); process.exit(1); });
+    .catch(error => { console.error(error.message); process.exit(1); });
 }
