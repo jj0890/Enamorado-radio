@@ -1,5 +1,4 @@
 import type { Express, Request, Response, NextFunction } from "express";
-import { requireAdmin } from "./adminAuth";
 import { requireRole } from "./roleAuth";
 import { db } from "./db";
 import {
@@ -20,6 +19,7 @@ import { uploadToR2, isR2Configured } from "./storage/r2";
 import { notifyMediaUpload, notifyStatusChange } from "./notifications/discord";
 import { prepareArticleHtml, readingStats } from "../shared/sanitizeHtml";
 import { publishProjectNow, PublishBlockedError } from "./editorial/publishing";
+import { resolveScrapeTarget, BlockedUrlError } from "./editorial/scrapeTarget";
 
 // Fields that only dedicated endpoints may change (status gate, publishing, analytics)
 const SERVER_OWNED_FIELDS = ["id", "status", "publishedAt", "createdAt", "viewCount", "magazineContentId", "wordCount", "readingTime"];
@@ -88,7 +88,7 @@ export function registerEditorialRoutes(app: Express) {
   });
 
   // POST /api/editorial/projects - Create new project
-  app.post("/api/editorial/projects", requireAdmin, async (req: Request, res: Response) => {
+  app.post("/api/editorial/projects", requireRole("editor"), async (req: Request, res: Response) => {
     try {
       const projectData = { ...req.body };
       for (const f of SERVER_OWNED_FIELDS) delete projectData[f];
@@ -119,7 +119,7 @@ export function registerEditorialRoutes(app: Express) {
   });
 
   // PATCH /api/editorial/projects/:id - Update project
-  app.patch("/api/editorial/projects/:id", requireAdmin, async (req: Request, res: Response) => {
+  app.patch("/api/editorial/projects/:id", requireRole("editor"), async (req: Request, res: Response) => {
     try {
       const { id } = req.params;
       const projectId = parseInt(id);
@@ -207,7 +207,7 @@ export function registerEditorialRoutes(app: Express) {
 
   // PATCH /api/editorial/projects/:id/status - Update project status
   // Editors can move to in-progress/copy-edit/ready only; published/featured require admin.
-  app.patch("/api/editorial/projects/:id/status", requireAdmin, async (req: Request, res: Response) => {
+  app.patch("/api/editorial/projects/:id/status", requireRole("editor"), async (req: Request, res: Response) => {
     try {
       const { id } = req.params;
       const { status } = req.body;
@@ -257,7 +257,7 @@ export function registerEditorialRoutes(app: Express) {
   //   1. Creates a magazineContent record (feeds homepage feature slots)
   //   2. Updates project with magazineContentId back-reference
   //   3. Auto-creates contributor from interviewee data if not already present
-  app.post("/api/editorial/projects/:id/publish", requireAdmin, async (req: Request, res: Response) => {
+  app.post("/api/editorial/projects/:id/publish", requireRole("editor"), async (req: Request, res: Response) => {
     if ((req as any).admin?.role !== "admin") {
       return res.status(403).json({ error: "Only admins can publish projects" });
     }
@@ -277,7 +277,7 @@ export function registerEditorialRoutes(app: Express) {
   });
 
   // DELETE /api/editorial/projects/:id - Delete project (admin-only)
-  app.delete("/api/editorial/projects/:id", requireAdmin, async (req: Request, res: Response) => {
+  app.delete("/api/editorial/projects/:id", requireRole("editor"), async (req: Request, res: Response) => {
     if ((req as any).admin?.role !== "admin") {
       return res.status(403).json({ error: "Only admins can delete projects" });
     }
@@ -432,7 +432,7 @@ export function registerEditorialRoutes(app: Express) {
   });
 
   // POST /api/editorial/media/upload - Upload media files
-  app.post("/api/editorial/media/upload", requireAdmin, (req: Request, res: Response, next: NextFunction) => {
+  app.post("/api/editorial/media/upload", requireRole("editor"), (req: Request, res: Response, next: NextFunction) => {
     // Production must use durable storage; the data-URL fallback is for local development only
     if (process.env.NODE_ENV === "production" && !isR2Configured()) {
       return res.status(503).json({ error: "Media storage is not configured. Uploads are disabled." });
@@ -640,7 +640,7 @@ export function registerEditorialRoutes(app: Express) {
   });
 
   // POST /api/editorial/projects/:id/revisions - Save named revision
-  app.post("/api/editorial/projects/:id/revisions", requireAdmin, async (req: Request, res: Response) => {
+  app.post("/api/editorial/projects/:id/revisions", requireRole("editor"), async (req: Request, res: Response) => {
     try {
       const projectId = parseInt(req.params.id);
       const { label, savedBy } = req.body;
@@ -663,7 +663,7 @@ export function registerEditorialRoutes(app: Express) {
   });
 
   // POST /api/editorial/projects/:id/restore/:revisionId - Restore a revision
-  app.post("/api/editorial/projects/:id/restore/:revisionId", requireAdmin, async (req: Request, res: Response) => {
+  app.post("/api/editorial/projects/:id/restore/:revisionId", requireRole("editor"), async (req: Request, res: Response) => {
     try {
       const projectId = parseInt(req.params.id);
       const revisionId = parseInt(req.params.revisionId);
@@ -770,7 +770,7 @@ export function registerEditorialRoutes(app: Express) {
   // ==========================================
 
   // PATCH /api/editorial/projects/:id/schedule - Set scheduledAt
-  app.patch("/api/editorial/projects/:id/schedule", requireAdmin, async (req: Request, res: Response) => {
+  app.patch("/api/editorial/projects/:id/schedule", requireRole("editor"), async (req: Request, res: Response) => {
     try {
       const projectId = parseInt(req.params.id);
       const { scheduledAt } = req.body;
@@ -798,17 +798,19 @@ export function registerEditorialRoutes(app: Express) {
 
   app.post("/api/editorial/scrape-url", requireRole("editor"), async (req: Request, res: Response) => {
     const { url, mode = "metadata" } = req.body;
-    if (!url) return res.status(400).json({ error: "url required" });
+    if (!url || typeof url !== "string") return res.status(400).json({ error: "url required" });
 
     const SCRAPER_URL = process.env.SCRAPER_URL || "http://localhost:8080";
 
     try {
+      const target = await resolveScrapeTarget(url);
+
       // Quick metadata-only scan — faster than full deep-scan
       const scraperRes = await fetch(`${SCRAPER_URL}/api/deep-scan`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          url,
+          url: target,
           analysis_mode: "single",
           options: { extract_metadata: true, extract_styles: false, extract_layout: false },
         }),
@@ -835,6 +837,9 @@ export function registerEditorialRoutes(app: Express) {
 
       res.json(result);
     } catch (err: any) {
+      if (err instanceof BlockedUrlError) {
+        return res.status(400).json({ error: err.message, scraped: false });
+      }
       const isMissing = err?.code === "ECONNREFUSED";
       res.status(isMissing ? 503 : 500).json({
         error: isMissing

@@ -226,7 +226,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
   
   // Create new resident (admin only)
-  app.post('/api/admin/residents', requireAdmin, async (req, res) => {
+  app.post('/api/admin/residents', requireRole('admin'), async (req, res) => {
     try {
       let azuracastStreamerId: number | null = null;
       let azuracastAutoCreated = false;
@@ -265,7 +265,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
   
   // Update resident (admin only)
-  app.patch('/api/admin/residents/:id', requireAdmin, async (req, res) => {
+  app.patch('/api/admin/residents/:id', requireRole('admin'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const updatedResident = await storage.updateResident(id, req.body);
@@ -277,7 +277,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
   
   // Delete resident (admin only)
-  app.delete('/api/admin/residents/:id', requireAdmin, async (req, res) => {
+  app.delete('/api/admin/residents/:id', requireRole('admin'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       
@@ -322,7 +322,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
   
   // Go live (switch to live input)
-  app.post('/api/admin/radio/go-live', requireAdmin, async (req, res) => {
+  app.post('/api/admin/radio/go-live', requireRole('admin'), async (req, res) => {
     try {
       const result = await azuracastOps.goLive();
       if (result.success) {
@@ -337,7 +337,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
   
   // Return to AutoDJ
-  app.post('/api/admin/radio/return-to-auto', requireAdmin, async (req, res) => {
+  app.post('/api/admin/radio/return-to-auto', requireRole('admin'), async (req, res) => {
     try {
       const result = await azuracastOps.returnToAuto();
       if (result.success) {
@@ -352,7 +352,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
   
   // Skip current track
-  app.post('/api/admin/radio/skip', requireAdmin, async (req, res) => {
+  app.post('/api/admin/radio/skip', requireRole('admin'), async (req, res) => {
     try {
       const result = await azuracastOps.skipTrack();
       if (result.success) {
@@ -482,7 +482,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // =================
 
   // Clear all pending mix submissions
-  app.post('/api/admin/danger/clear-pending-mixes', requireAdmin, async (req, res) => {
+  app.post('/api/admin/danger/clear-pending-mixes', requireRole('admin'), async (req, res) => {
     try {
       const pendingMixes = await storage.getMixSubmissions({ status: 'pending' });
       const deletedCount = pendingMixes.length;
@@ -507,7 +507,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Reset all mix approval statuses to pending
-  app.post('/api/admin/danger/reset-approvals', requireAdmin, async (req, res) => {
+  app.post('/api/admin/danger/reset-approvals', requireRole('admin'), async (req, res) => {
     try {
       const approvedMixes = await storage.getMixSubmissions({});
       const toReset = approvedMixes.filter(m => m.status === 'approved' || m.status === 'featured');
@@ -533,7 +533,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Clear ALL mix submissions (for testing/reset purposes)
-  app.post('/api/admin/danger/clear-all-mixes', requireAdmin, async (req, res) => {
+  app.post('/api/admin/danger/clear-all-mixes', requireRole('admin'), async (req, res) => {
     try {
       const allMixes = await storage.getMixSubmissions({});
       const deletedCount = allMixes.length;
@@ -558,7 +558,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Clear all user sessions
-  app.post('/api/admin/danger/clear-sessions', requireAdmin, async (req, res) => {
+  app.post('/api/admin/danger/clear-sessions', requireRole('admin'), async (req, res) => {
     try {
       // This would clear the session store - for now just acknowledge
       res.json({
@@ -572,7 +572,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Emergency system reset - delete all data
-  app.post('/api/admin/danger/emergency-reset', requireAdmin, async (req, res) => {
+  app.post('/api/admin/danger/emergency-reset', requireRole('admin'), async (req, res) => {
     try {
       // Create emergency backup before nuclear option
       await backupManager.createBackup('EMERGENCY BACKUP - Before system reset');
@@ -606,7 +606,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Create a new backup
-  app.post('/api/admin/backups', requireAdmin, async (req, res) => {
+  app.post('/api/admin/backups', requireRole('admin'), async (req, res) => {
     try {
       const { reason = 'Manual backup requested by admin' } = req.body;
       const backup = await backupManager.createBackup(reason);
@@ -622,7 +622,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Restore from a specific backup
-  app.post('/api/admin/backups/:backupId/restore', requireAdmin, async (req, res) => {
+  app.post('/api/admin/backups/:backupId/restore', requireRole('admin'), async (req, res) => {
     try {
       const { backupId } = req.params;
       await backupManager.restoreBackup(backupId);
@@ -648,7 +648,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Backfill thumbnails for existing mixes
-  app.post('/api/admin/backfill-thumbnails', requireAdmin, async (req, res) => {
+  app.post('/api/admin/backfill-thumbnails', requireRole('admin'), async (req, res) => {
     try {
       console.log('🎨 Starting thumbnail backfill...');
       const allMixes = await storage.getMixSubmissions({});
@@ -724,7 +724,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete a specific backup
-  app.delete('/api/admin/backups/:backupId', requireAdmin, async (req, res) => {
+  app.delete('/api/admin/backups/:backupId', requireRole('admin'), async (req, res) => {
     try {
       const { backupId } = req.params;
       await backupManager.deleteBackup(backupId);
@@ -872,7 +872,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Upload episode to AzuraCast
-  app.post("/api/admin/episode/upload", upload.fields([
+  app.post("/api/admin/episode/upload", requireRole('editor'), upload.fields([
     { name: 'audioFile', maxCount: 1 },
     { name: 'artworkFile', maxCount: 1 }
   ]), async (req, res) => {
@@ -1049,7 +1049,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Retry episode upload to AzuraCast
-  app.post("/api/admin/episode/:id/retry", async (req, res) => {
+  app.post("/api/admin/episode/:id/retry", requireRole('editor'), async (req, res) => {
     try {
       const episodeId = parseInt(req.params.id);
       const episode = await storage.getEpisodeById(episodeId);
@@ -1082,7 +1082,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Schedule episode for specific air time
-  app.post("/api/admin/episode/:id/schedule", async (req, res) => {
+  app.post("/api/admin/episode/:id/schedule", requireRole('editor'), async (req, res) => {
     try {
       const episodeId = parseInt(req.params.id);
       const { startTime, duration = 3600 } = req.body;
@@ -1286,7 +1286,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update episode submission (approve, reject, request changes)
-  app.patch("/api/admin/episode-submissions/:id", requireAdmin, async (req, res) => {
+  app.patch("/api/admin/episode-submissions/:id", requireRole('editor'), async (req, res) => {
     try {
       // Validate ID from URL params
       const id = z.coerce.number().int().positive().parse(req.params.id);
@@ -1347,7 +1347,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Schedule episode submission with AzuraCast integration
-  app.post("/api/admin/episode-submissions/:id/schedule-azuracast", requireAdmin, async (req, res) => {
+  app.post("/api/admin/episode-submissions/:id/schedule-azuracast", requireRole('editor'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const { scheduledAirDate } = req.body;
@@ -1467,7 +1467,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete episode submission
-  app.delete("/api/admin/episode-submissions/:id", requireAdmin, async (req, res) => {
+  app.delete("/api/admin/episode-submissions/:id", requireRole('editor'), async (req, res) => {
     try {
       // Validate ID from URL params
       const id = z.coerce.number().int().positive().parse(req.params.id);
@@ -1573,7 +1573,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/episodes", async (req, res) => {
+  app.post("/api/episodes", requireRole('editor'), async (req, res) => {
     try {
       const validatedData = insertEpisodeSchema.parse(req.body);
       const episode = await storage.createEpisode(validatedData);
@@ -1616,7 +1616,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/guides", async (req, res) => {
+  app.post("/api/guides", requireRole('editor'), async (req, res) => {
     try {
       const validatedData = insertGuideSchema.parse(req.body);
       const guide = await storage.createGuide(validatedData);
@@ -1918,7 +1918,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/mixes/:id/status", async (req, res) => {
+  app.patch("/api/mixes/:id/status", requireRole('editor'), async (req, res) => {
     try {
       const { status, notes } = req.body;
       const mix = await storage.updateMixSubmissionStatus(
@@ -1934,7 +1934,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update mix routing settings (featureOnSite, pushToAzura)
-  app.patch('/api/mixes/:id/routing', requireAdmin, async (req, res) => {
+  app.patch('/api/mixes/:id/routing', requireRole('admin'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const { featureOnSite, pushToAzura } = req.body;
@@ -2072,7 +2072,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Approve mix - simple status update
-  app.post("/api/mixes/:id/approve", async (req, res) => {
+  app.post("/api/mixes/:id/approve", requireRole('editor'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const mix = await storage.getMixSubmissionById(id);
@@ -2114,7 +2114,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Feature/unfeature mix with timestamp-based logic
-  app.put("/api/admin/mixes/:id/feature", async (req, res) => {
+  app.put("/api/admin/mixes/:id/feature", requireRole('editor'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const mix = await storage.getMixSubmissionById(id);
@@ -2155,7 +2155,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete/remove mix
-  app.delete("/api/submissions/:id", async (req, res) => {
+  app.delete("/api/submissions/:id", requireRole('editor'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       // Mark as deleted since there's no delete method in storage interface
@@ -2290,7 +2290,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/schedule", async (req, res) => {
+  app.post("/api/schedule", requireRole('editor'), async (req, res) => {
     try {
       const validatedData = insertScheduleSchema.parse(req.body);
       const scheduleItem = await storage.createScheduleItem(validatedData);
@@ -2402,7 +2402,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/azuracast/upload/:id", requireAdmin, async (req, res) => {
+  app.post("/api/azuracast/upload/:id", requireRole('admin'), async (req, res) => {
     try {
       const mixId = parseInt(req.params.id);
       const mix = await storage.getMixSubmission(mixId);
@@ -2706,7 +2706,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Process approved mix for AzuraCast upload
-  app.post('/api/azuracast/process-mix/:id', requireAdmin, async (req, res) => {
+  app.post('/api/azuracast/process-mix/:id', requireRole('admin'), async (req, res) => {
     try {
       const mixId = parseInt(req.params.id);
       const mix = await storage.getMixSubmission(mixId);
@@ -2754,7 +2754,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Upload processed audio to AzuraCast
-  app.post('/api/azuracast/upload/:id', requireAdmin, async (req, res) => {
+  app.post('/api/azuracast/upload/:id', requireRole('admin'), async (req, res) => {
     try {
       const mixId = parseInt(req.params.id);
       const mix = await storage.getMixSubmission(mixId);
@@ -2800,7 +2800,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // =================
 
   // Toggle mix approval status
-  app.post('/api/admin/mixes/:id/approve', requireAdmin, async (req, res) => {
+  app.post('/api/admin/mixes/:id/approve', requireRole('editor'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const mix = await storage.getMixSubmission(id);
@@ -2927,7 +2927,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Toggle mix featured status
-  app.post('/api/admin/mixes/:id/feature', requireAdmin, async (req, res) => {
+  app.post('/api/admin/mixes/:id/feature', requireRole('editor'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const mix = await storage.getMixSubmission(id);
@@ -2975,7 +2975,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Manual AzuraCast push endpoint (for existing MP3 files)
-  app.post('/api/admin/mixes/:id/push-azuracast', requireAdmin, async (req, res) => {
+  app.post('/api/admin/mixes/:id/push-azuracast', requireRole('admin'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const mix = await storage.getMixSubmission(id);
@@ -3004,7 +3004,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Route mix with audio download and AzuraCast integration
-  app.post('/api/admin/route-mix/:id', requireAdmin, async (req, res) => {
+  app.post('/api/admin/route-mix/:id', requireRole('admin'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const { mixRouter } = await import('./mixRouter');
@@ -3028,7 +3028,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update mix artwork (for persisting oEmbed-fetched thumbnails)
-  app.patch("/api/mixes/:id/artwork", async (req, res) => {
+  app.patch("/api/mixes/:id/artwork", requireRole('editor'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const { artUrl } = req.body;
@@ -3052,7 +3052,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete mix submission
-  app.delete('/api/mixes/:id', requireAdmin, async (req, res) => {
+  app.delete('/api/mixes/:id', requireRole('editor'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       await storage.deleteMixSubmission(id);
@@ -3079,7 +3079,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Attach MP3 file to mix
-  app.post('/api/mixes/:id/attach-file', requireAdmin, uploadMixer.single('file'), async (req, res) => {
+  app.post('/api/mixes/:id/attach-file', requireRole('admin'), uploadMixer.single('file'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const mix = await storage.getMixSubmission(id);
@@ -3116,7 +3116,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Attach MP3 from URL
-  app.post('/api/mixes/:id/attach-url', requireAdmin, async (req, res) => {
+  app.post('/api/mixes/:id/attach-url', requireRole('admin'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const { url } = req.body;
@@ -3170,7 +3170,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Push mix to AzuraCast via SFTP
-  app.post('/api/azuracast/push/:id', requireAdmin, async (req, res) => {
+  app.post('/api/azuracast/push/:id', requireRole('admin'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const mix = await storage.getMixSubmission(id);
@@ -3945,7 +3945,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Create resident application (admin only - for syncing from Google Sheets)
-  app.post('/api/resident-applications', requireAdmin, async (req, res) => {
+  app.post('/api/resident-applications', requireRole('admin'), async (req, res) => {
     try {
       const validation = insertResidentApplicationSchema.safeParse(req.body);
       if (!validation.success) {
@@ -3964,7 +3964,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update resident application status (admin only)
-  app.patch('/api/resident-applications/:id/status', requireAdmin, async (req, res) => {
+  app.patch('/api/resident-applications/:id/status', requireRole('editor'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const { status, notes } = req.body;
@@ -3982,7 +3982,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update resident application (admin only)
-  app.patch('/api/resident-applications/:id', requireAdmin, async (req, res) => {
+  app.patch('/api/resident-applications/:id', requireRole('admin'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const updates = req.body;
@@ -3996,7 +3996,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete resident application (admin only)
-  app.delete('/api/resident-applications/:id', requireAdmin, async (req, res) => {
+  app.delete('/api/resident-applications/:id', requireRole('admin'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       await storage.deleteResidentApplication(id);
@@ -4008,7 +4008,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Sync resident applications from Google Sheets (admin only)
-  app.post('/api/resident-applications/sync', requireAdmin, async (req, res) => {
+  app.post('/api/resident-applications/sync', requireRole('admin'), async (req, res) => {
     try {
       const { residentApplicationsSync } = await import('./residentApplicationsSync');
       const { spreadsheetId, range = 'A:Z' } = req.body;
@@ -4037,7 +4037,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Start automatic sync (admin only)
-  app.post('/api/resident-applications/sync/start', requireAdmin, async (req, res) => {
+  app.post('/api/resident-applications/sync/start', requireRole('admin'), async (req, res) => {
     try {
       const { residentApplicationsSync } = await import('./residentApplicationsSync');
       const { spreadsheetId, range = 'A:Z', interval = 15 } = req.body;
@@ -4064,7 +4064,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Stop automatic sync (admin only)
-  app.post('/api/resident-applications/sync/stop', requireAdmin, async (req, res) => {
+  app.post('/api/resident-applications/sync/stop', requireRole('admin'), async (req, res) => {
     try {
       const { residentApplicationsSync } = await import('./residentApplicationsSync');
       
@@ -4873,7 +4873,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update contributor (admin only)
-  app.patch('/api/admin/contributors/:id', requireAdmin, async (req, res) => {
+  app.patch('/api/admin/contributors/:id', requireRole('admin'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const validatedData = insertContributorSchema.partial().parse(req.body);
@@ -4889,7 +4889,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Backfill contributors from submissions (admin only)
-  app.post('/api/admin/contributors/backfill', requireAdmin, async (req, res) => {
+  app.post('/api/admin/contributors/backfill', requireRole('admin'), async (req, res) => {
     try {
       // Get current submissions from file storage
       const mixSubmissions = await storage.getMixSubmissions({ status: 'all' });
@@ -4964,7 +4964,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Upsert setting (create or update)
-  app.post('/api/admin/settings', requireAdmin, async (req, res) => {
+  app.post('/api/admin/settings', requireRole('admin'), async (req, res) => {
     try {
       const { key, value, description, isSecret } = req.body;
       
@@ -4987,7 +4987,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete setting
-  app.delete('/api/admin/settings/:key', requireAdmin, async (req, res) => {
+  app.delete('/api/admin/settings/:key', requireRole('admin'), async (req, res) => {
     try {
       await storage.deleteSetting(req.params.key);
 
@@ -5004,7 +5004,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Route community content to AzuraCast
-  app.post('/api/admin/route-to-azuracast', requireAdmin, async (req, res) => {
+  app.post('/api/admin/route-to-azuracast', requireRole('editor'), async (req, res) => {
     try {
       const { contentId, contentType, config } = req.body;
 

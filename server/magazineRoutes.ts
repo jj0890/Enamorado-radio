@@ -19,6 +19,7 @@ import express from "express";
 import multer from "multer";
 import path from "path";
 import { requireAdmin } from "./adminAuth";
+import { requireRole } from "./roleAuth";
 import { db } from "./db";
 import {
   magazineContent,
@@ -36,7 +37,7 @@ import {
   insertMagazineSubmissionSchema,
   insertContributorSchema,
 } from "@shared/schema";
-import { eq, desc, asc, and, isNull, like, or, sql } from "drizzle-orm";
+import { eq, ne, desc, asc, and, isNull, like, or, sql, inArray } from "drizzle-orm";
 
 // ── Upload config (mirrors existing webplayer multer setup) ──────────────────
 const upload = multer({
@@ -45,7 +46,13 @@ const upload = multer({
 });
 
 // ── Auth middleware shorthand ────────────────────────────────────────────────
-const requireEditor = requireAdmin; // treat admin as editor for now; expand with role later
+// Writes: editors manage articles and issues; deletions and site-level records need an admin.
+// Plain requireAdmin (any staff session) is only used for reads.
+const requireEditor = requireRole("editor");
+const requireAdminRole = requireRole("admin");
+
+// Public reads return published articles only
+const isPublished = eq(magazineContent.status, "published");
 
 // ── Helper ───────────────────────────────────────────────────────────────────
 function notFound(res: any, entity = "Resource") {
@@ -263,7 +270,7 @@ export function registerMagazineRoutes(app: Express): void {
       const [row] = await db
         .select()
         .from(magazineContent)
-        .where(eq(magazineContent.slug, req.params.slug));
+        .where(and(eq(magazineContent.slug, req.params.slug), isPublished));
       if (!row) return notFound(res, "Article");
       res.json(row);
     } catch (err) {
@@ -298,7 +305,7 @@ export function registerMagazineRoutes(app: Express): void {
       const [article] = await db
         .select()
         .from(magazineContent)
-        .where(eq(magazineContent.slug, slugOrId));
+        .where(and(eq(magazineContent.slug, slugOrId), isPublished));
       if (article) return res.json({ _source: "magazine", ...article });
 
       return res.status(404).json({ error: "Not found" });
@@ -313,7 +320,7 @@ export function registerMagazineRoutes(app: Express): void {
       const [row] = await db
         .select()
         .from(magazineContent)
-        .where(eq(magazineContent.id, parseInt(req.params.id)));
+        .where(and(eq(magazineContent.id, parseInt(req.params.id)), isPublished));
       if (!row) return notFound(res, "Article");
       res.json(row);
     } catch (err) {
@@ -348,7 +355,7 @@ export function registerMagazineRoutes(app: Express): void {
   });
 
   // Admin: delete
-  app.delete("/api/magazine/content/:id", requireAdmin, async (req, res) => {
+  app.delete("/api/magazine/content/:id", requireAdminRole, async (req, res) => {
     try {
       await db.delete(magazineContent).where(eq(magazineContent.id, parseInt(req.params.id)));
       res.json({ ok: true });
@@ -379,7 +386,7 @@ export function registerMagazineRoutes(app: Express): void {
       const [issue] = await db
         .select()
         .from(magazineIssues)
-        .where(eq(magazineIssues.slug, req.params.slug));
+        .where(and(eq(magazineIssues.slug, req.params.slug), eq(magazineIssues.status, "published")));
       if (!issue) return notFound(res, "Issue");
 
       // Fetch linked articles in order
@@ -395,7 +402,7 @@ export function registerMagazineRoutes(app: Express): void {
           ? await db
               .select()
               .from(magazineContent)
-              .where(sql`${magazineContent.id} = ANY(${contentIds})`)
+              .where(and(inArray(magazineContent.id, contentIds), isPublished))
           : [];
       // Keep the issue's editorial order (the IN/ANY query returns rows in arbitrary order)
       const byId = new Map(rows.map((r) => [r.id, r]));
@@ -433,7 +440,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.delete("/api/magazine/issues/:id", requireAdmin, async (req, res) => {
+  app.delete("/api/magazine/issues/:id", requireAdminRole, async (req, res) => {
     try {
       await db.delete(magazineIssues).where(eq(magazineIssues.id, parseInt(req.params.id)));
       res.json({ ok: true });
@@ -490,7 +497,7 @@ export function registerMagazineRoutes(app: Express): void {
       const [row] = await db
         .select()
         .from(openCalls)
-        .where(eq(openCalls.slug, req.params.slug));
+        .where(and(eq(openCalls.slug, req.params.slug), ne(openCalls.status, "draft")));
       if (!row) return notFound(res, "Open Call");
       res.json(row);
     } catch (err) {
@@ -498,7 +505,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.post("/api/magazine/open-calls", requireAdmin, express.json(), async (req, res) => {
+  app.post("/api/magazine/open-calls", requireAdminRole, express.json(), async (req, res) => {
     try {
       const data = insertOpenCallSchema.parse(req.body);
       const [row] = await db.insert(openCalls).values(data as any).returning();
@@ -508,7 +515,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.patch("/api/magazine/open-calls/:id", requireAdmin, express.json(), async (req, res) => {
+  app.patch("/api/magazine/open-calls/:id", requireAdminRole, express.json(), async (req, res) => {
     try {
       const [row] = await db
         .update(openCalls)
@@ -522,7 +529,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.delete("/api/magazine/open-calls/:id", requireAdmin, async (req, res) => {
+  app.delete("/api/magazine/open-calls/:id", requireAdminRole, async (req, res) => {
     try {
       await db.delete(openCalls).where(eq(openCalls.id, parseInt(req.params.id)));
       res.json({ ok: true });
@@ -652,7 +659,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.post("/api/magazine/features", requireAdmin, express.json(), async (req, res) => {
+  app.post("/api/magazine/features", requireAdminRole, express.json(), async (req, res) => {
     try {
       const [row] = await db.insert(magazineFeatures).values(req.body).returning();
       res.status(201).json(row);
@@ -661,7 +668,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.patch("/api/magazine/features/:id", requireAdmin, express.json(), async (req, res) => {
+  app.patch("/api/magazine/features/:id", requireAdminRole, express.json(), async (req, res) => {
     try {
       const [row] = await db
         .update(magazineFeatures)
@@ -675,7 +682,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.delete("/api/magazine/features/:id", requireAdmin, async (req, res) => {
+  app.delete("/api/magazine/features/:id", requireAdminRole, async (req, res) => {
     try {
       await db.delete(magazineFeatures).where(eq(magazineFeatures.id, parseInt(req.params.id)));
       res.json({ ok: true });
@@ -700,7 +707,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.post("/api/magazine/pitches", requireAdmin, express.json(), async (req, res) => {
+  app.post("/api/magazine/pitches", requireAdminRole, express.json(), async (req, res) => {
     try {
       const [row] = await db.insert(magazinePitches).values(req.body).returning();
       res.status(201).json(row);
@@ -709,7 +716,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.patch("/api/magazine/pitches/:id", requireAdmin, express.json(), async (req, res) => {
+  app.patch("/api/magazine/pitches/:id", requireAdminRole, express.json(), async (req, res) => {
     try {
       const [row] = await db
         .update(magazinePitches)
@@ -723,7 +730,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.delete("/api/magazine/pitches/:id", requireAdmin, async (req, res) => {
+  app.delete("/api/magazine/pitches/:id", requireAdminRole, async (req, res) => {
     try {
       await db.delete(magazinePitches).where(eq(magazinePitches.id, parseInt(req.params.id)));
       res.json({ ok: true });
@@ -794,7 +801,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.delete("/api/issues/:id", requireAdmin, async (req, res) => {
+  app.delete("/api/issues/:id", requireAdminRole, async (req, res) => {
     try {
       await db.delete(magazineIssues).where(eq(magazineIssues.id, parseInt(req.params.id)));
       res.json({ ok: true });
@@ -816,7 +823,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.post("/api/pitches", requireAdmin, express.json(), async (req, res) => {
+  app.post("/api/pitches", requireAdminRole, express.json(), async (req, res) => {
     try {
       const [row] = await db.insert(magazinePitches).values(req.body).returning();
       res.status(201).json(row);
@@ -825,7 +832,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.patch("/api/pitches/:id", requireAdmin, express.json(), async (req, res) => {
+  app.patch("/api/pitches/:id", requireAdminRole, express.json(), async (req, res) => {
     try {
       const [row] = await db
         .update(magazinePitches)
@@ -839,7 +846,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.delete("/api/pitches/:id", requireAdmin, async (req, res) => {
+  app.delete("/api/pitches/:id", requireAdminRole, async (req, res) => {
     try {
       await db.delete(magazinePitches).where(eq(magazinePitches.id, parseInt(req.params.id)));
       res.json({ ok: true });
@@ -862,7 +869,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.post("/api/open-calls", requireAdmin, express.json(), async (req, res) => {
+  app.post("/api/open-calls", requireAdminRole, express.json(), async (req, res) => {
     try {
       const data = insertOpenCallSchema.parse(req.body);
       const [row] = await db.insert(openCalls).values(data as any).returning();
@@ -872,7 +879,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.patch("/api/open-calls/:id", requireAdmin, express.json(), async (req, res) => {
+  app.patch("/api/open-calls/:id", requireAdminRole, express.json(), async (req, res) => {
     try {
       const [row] = await db
         .update(openCalls)
@@ -886,7 +893,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.delete("/api/open-calls/:id", requireAdmin, async (req, res) => {
+  app.delete("/api/open-calls/:id", requireAdminRole, async (req, res) => {
     try {
       await db.delete(openCalls).where(eq(openCalls.id, parseInt(req.params.id)));
       res.json({ ok: true });
@@ -900,7 +907,7 @@ export function registerMagazineRoutes(app: Express): void {
   // already registered in routes.ts (public endpoints).
   // These add the write operations at the same /api/contributors
   // prefix that the magazine-admin-contributors page expects.
-  app.post("/api/contributors", requireAdmin, express.json(), async (req, res) => {
+  app.post("/api/contributors", requireAdminRole, express.json(), async (req, res) => {
     try {
       const data = insertContributorSchema.parse(req.body);
       const [row] = await db.insert(contributors).values(data).returning();
@@ -910,7 +917,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.patch("/api/contributors/:id", requireAdmin, express.json(), async (req, res) => {
+  app.patch("/api/contributors/:id", requireAdminRole, express.json(), async (req, res) => {
     try {
       const data = insertContributorSchema.partial().parse(req.body);
       const [row] = await db
@@ -925,7 +932,7 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
-  app.delete("/api/contributors/:id", requireAdmin, async (req, res) => {
+  app.delete("/api/contributors/:id", requireAdminRole, async (req, res) => {
     try {
       await db.delete(contributors).where(eq(contributors.id, parseInt(req.params.id)));
       res.json({ ok: true });
@@ -959,7 +966,7 @@ export function registerMagazineRoutes(app: Express): void {
               const [row] = await db
                 .select()
                 .from(magazineContent)
-                .where(eq(magazineContent.id, contentId));
+                .where(and(eq(magazineContent.id, contentId), isPublished));
               content = row ?? null;
             }
           }

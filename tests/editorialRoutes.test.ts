@@ -7,6 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { eq } from "drizzle-orm";
 import * as schema from "../shared/schema";
+import { network } from "../server/editorial/scrapeTarget";
 
 // Real Express routes + real SQL (in-memory Postgres). Only auth, storage and
 // outbound notifications are replaced.
@@ -74,6 +75,10 @@ afterAll(async () => {
 beforeEach(async () => {
   await h.db.delete(schema.editorialRevisions);
   await h.db.delete(schema.editorialProjects);
+  await h.db.delete(schema.magazineIssueContents);
+  await h.db.delete(schema.magazineFeatures);
+  await h.db.delete(schema.magazineIssues);
+  await h.db.delete(schema.openCalls);
   await h.db.delete(schema.magazineContent);
   await h.db.delete(schema.editorialMedia);
   await h.db.delete(schema.contentMapping);
@@ -174,7 +179,7 @@ describe("editorial HTTP routes: draft to publication", () => {
   });
 });
 
-// Gaps found by the deployment audit (see DEPLOYMENT_AUDIT.md).
+// Access rules for staff and visitor routes
 const insertDraft = async () => {
   const [row] = await h.db.insert(schema.editorialProjects).values({
     title: "Secret draft", type: "essay", status: "planning", content: "<p>unreleased</p>",
@@ -255,6 +260,9 @@ describe("editorial HTTP routes: editor-only access", () => {
     });
     await new Promise<void>(r => scraper.listen(0, "127.0.0.1", () => r()));
     vi.stubEnv("SCRAPER_URL", `http://127.0.0.1:${(scraper.address() as AddressInfo).port}`);
+    // No real DNS or outbound requests; destination rules are covered in scrapeTarget.test.ts
+    vi.spyOn(network, "resolve").mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
+    vi.spyOn(network, "probe").mockResolvedValue({ status: 200 });
     try {
       const body = { url: "https://example.com/post" };
       await expectEditorOnly("POST", "/api/editorial/scrape-url", body);
@@ -263,7 +271,12 @@ describe("editorial HTTP routes: editor-only access", () => {
       expect(res.status).toBe(200);
       expect((await res.json()).title).toBe("Scraped");
       expect(forwarded).toBe(1);
+
+      const refused = await call("POST", "/api/editorial/scrape-url", { role: "editor", body: { url: "http://169.254.169.254/" } });
+      expect(refused.status).toBe(400);
+      expect(forwarded).toBe(1);
     } finally {
+      vi.restoreAllMocks();
       vi.unstubAllEnvs();
       await new Promise(r => scraper.close(r));
     }
@@ -295,5 +308,68 @@ describe("editorial HTTP routes: editor-only access", () => {
     }
   });
 
-  it.todo("POST /api/editorial/scrape-url only forwards allowlisted URLs (hosts not yet decided)");
+});
+
+describe("magazine visibility and deletion", () => {
+  const article = async (slug: string, status: string) => {
+    const [row] = await h.db.insert(schema.magazineContent)
+      .values({ title: `Article ${slug}`, slug, status, body: "<p>x</p>" }).returning();
+    return row;
+  };
+  const articlePaths = (row: { id: number; slug: string }) => [
+    `/api/magazine/content/${row.id}`,
+    `/api/magazine/content/slug/${row.slug}`,
+    `/api/content/slug/${row.slug}`,
+    `/api/content/${row.slug}`,
+  ];
+
+  it("serves a published article on every public path and a draft on none", async () => {
+    const live = await article("live", "published");
+    const draft = await article("unreleased", "draft");
+    for (const path of articlePaths(live)) expect((await call("GET", path)).status, path).toBe(200);
+    for (const path of articlePaths(draft)) expect((await call("GET", path)).status, path).toBe(404);
+  });
+
+  it("shows only published issues, articles and featured slots", async () => {
+    const live = await article("in-issue", "published");
+    const draft = await article("not-yet", "draft");
+    const [issue, unreleased] = await h.db.insert(schema.magazineIssues).values([
+      { title: "Issue one", slug: "one", status: "published" },
+      { title: "Issue two", slug: "two", status: "draft" },
+    ]).returning();
+    await h.db.insert(schema.magazineIssueContents).values([
+      { issueId: issue.id, contentId: draft.id, position: 0 },
+      { issueId: issue.id, contentId: live.id, position: 1 },
+    ]);
+    await h.db.insert(schema.magazineFeatures).values(
+      [draft, live].map((a, position) => ({ entityType: "content", entityId: String(a.id), featureType: "main", position })),
+    );
+
+    const page = await (await call("GET", "/api/magazine/issues/slug/one")).json();
+    expect(page.articles.map((a: any) => a.slug)).toEqual(["in-issue"]);
+    expect((await call("GET", `/api/magazine/issues/slug/${unreleased.slug}`)).status).toBe(404);
+
+    const features = await (await call("GET", "/api/features-with-content")).json();
+    expect(features.map((f: any) => f.content?.slug ?? null)).toEqual([null, "in-issue"]);
+  });
+
+  it("hides draft open calls but keeps closed ones readable", async () => {
+    await h.db.insert(schema.openCalls).values(["draft", "active", "closed"].map(status => ({
+      title: status, slug: `call-${status}`, description: "d", status,
+    })));
+    expect((await call("GET", "/api/magazine/open-calls/call-draft")).status).toBe(404);
+    expect((await call("GET", "/api/magazine/open-calls/call-active")).status).toBe(200);
+    expect((await call("GET", "/api/magazine/open-calls/call-closed")).status).toBe(200);
+  });
+
+  it("lets only an admin delete an article", async () => {
+    const row = await article("keep", "published");
+    const path = `/api/magazine/content/${row.id}`;
+    for (const role of [undefined, "viewer", "contributor", "editor"]) {
+      expect((await call("DELETE", path, { role })).status, role).toBe(role ? 403 : 401);
+    }
+    expect(await h.db.select().from(schema.magazineContent)).toHaveLength(1);
+    expect((await call("DELETE", path, { role: "admin" })).status).toBe(200);
+    expect(await h.db.select().from(schema.magazineContent)).toHaveLength(0);
+  });
 });
