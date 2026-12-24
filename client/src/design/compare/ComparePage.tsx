@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import "./compare.css";
+import { supplied } from "../myContent";
 
 /**
  * /design — neutral review harness. Each concept loads in an iframe so its media queries respond
@@ -20,6 +21,7 @@ const VIEWS = [
 ] as const;
 const WIDTHS = [1440, 1280, 768, 390, 320] as const;
 const STATES = ["", "loading", "offline", "unavailable", "archive"] as const;
+const CONTENT = [{ v: "", l: "Full" }, { v: "launch", l: "Launch week" }, { v: "quiet", l: "Quiet fortnight" }];
 
 const read = (k: string, d: string) => new URLSearchParams(window.location.search).get(k) ?? d;
 
@@ -29,6 +31,7 @@ export default function ComparePage() {
   const [width, setWidth] = useState(Number(read("w", "1440")));
   const [state, setState] = useState(read("player", ""));
   const [all, setAll] = useState(read("all", "") === "1");
+  const [content, setContent] = useState(read("content", ""));
   const [avail, setAvail] = useState(1200);
 
   useEffect(() => {
@@ -41,11 +44,13 @@ export default function ComparePage() {
     const q = new URLSearchParams({ c: concept, v: view, w: String(width) });
     if (state) q.set("player", state);
     if (all) q.set("all", "1");
+    if (content) q.set("content", content);
     window.history.replaceState(null, "", `/design?${q}`);
-  }, [concept, view, width, state, all]);
+  }, [concept, view, width, state, all, content]);
 
   const path = VIEWS.find(v => v.id === view)!.path;
-  const src = (c: string) => `/design/${c}${path}${state ? `?player=${state}` : ""}`;
+  const params = new URLSearchParams({ ...(state && { player: state }), ...(content && { content }) }).toString();
+  const src = (c: string) => `/design/${c}${path}${params ? `?${params}` : ""}`;
   const shown = all ? CONCEPTS : CONCEPTS.filter(c => c.id === concept);
   const frameW = all ? Math.min(width, 520) : width;
   const slot = all ? Math.floor((avail - 32) / 3) : avail;
@@ -69,7 +74,8 @@ export default function ComparePage() {
       <header className="cmp-head">
         <div>
           <h1>Enamorado Radio — visual identity exploration</h1>
-          <p>Three independent concepts on one shared fixture dataset. Development only. All names, images and recordings except Vol. 1 are fixtures. No concept is selected.</p>
+          <p>Three independent concepts on one shared fixture dataset. Development only. All names, images and recordings except Vol. 1 are fixtures unless you have supplied your own. No concept is selected.</p>
+          <p>Your content: {supplied.length ? supplied.join(", ") : "none yet. Add files to client/src/design/my-content/ and reload."}</p>
         </div>
         <div className="cmp-tags">
           {CONCEPTS.map(c => <a key={c.id} href={`/design/${c.id}`} target="_blank" rel="noreferrer">Open {c.letter} full page ↗</a>)}
@@ -81,6 +87,7 @@ export default function ComparePage() {
           options={[...CONCEPTS.map(c => ({ v: c.id as string, l: `${c.letter} ${c.name.replace("The ", "")}` })), { v: "all", l: "Side by side" }]} />
         <Seg label="View" value={view} set={setView} options={VIEWS.map(v => ({ v: v.id as string, l: v.label }))} />
         <Seg label="Width" value={width} set={setWidth} options={WIDTHS.map(w => ({ v: w as number, l: String(w) }))} />
+        <Seg label="Content" value={content} set={setContent} options={CONTENT} />
         <Seg label="Player" value={state} set={setState} options={STATES.map(s => ({ v: s as string, l: s || "live" }))} />
       </div>
 

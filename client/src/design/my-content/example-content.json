@@ -1,0 +1,10 @@
+{
+  "article": { "kind": "Interview", "title": "", "deck": "", "author": "", "photographer": "", "date": "2026-12-20" },
+  "mix": {
+    "title": "", "presenter": "", "date": "2026-12-19", "genre": "", "note": "", "description": "", "durationMinutes": 60,
+    "tracklist": ["0:00 Artist - Title", "4:30 Artist - Title"]
+  },
+  "resident": { "name": "", "role": "", "bio": "" },
+  "broadcast": { "programme": "", "presenter": "", "date": "2027-01-09", "start": "20:00", "end": "22:00", "note": "" },
+  "photoCaptions": [""]
+}

@@ -2,6 +2,12 @@ import { lazy, Suspense, useEffect } from "react";
 import { useLocation } from "wouter";
 import { parse } from "./routing";
 import "./reset.css";
+import { applyContent, applyScenario, type Scenario } from "./content";
+import { artworkUrl, audioUrl, myContent } from "./myContent";
+
+// Applied once, before any concept loads.
+applyContent(myContent, { artwork: artworkUrl, audio: audioUrl });
+applyScenario((new URLSearchParams(window.location.search).get("content") || "full") as Scenario);
 
 /**
  * Entry point for /design/*. Loaded only when the preview flag is on (dev, or

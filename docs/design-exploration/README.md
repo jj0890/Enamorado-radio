@@ -167,3 +167,13 @@ Neue Haas, Univers, Akzidenz and Diatype were on the list to explore but need pa
 ## Code
 
 All under `client/src/design/`. Shared: fixtures, simulated player, archive filtering, routing, colour tokens, expanded entry, article body. Each concept has its own component and scoped stylesheet. Outside that folder the changes are the guarded route in `App.tsx`, a small plugin in `vite.config.ts` that leaves the exploration out of normal builds, three font dev-dependencies and two test files.
+
+## Comparing with your own content
+
+`client/src/design/my-content/README.md` lists the files to drop in: one article, one mix (with audio),
+photos, a resident, a broadcast and a logo. They replace the matching placeholders in all three
+concepts and are never committed. The comparison page also has **Launch week** (one feature, two
+recordings, one broadcast) and **Quiet fortnight** (nothing new for three weeks, nothing scheduled).
+
+Current direction, still provisional and not merged: B for navigation, homepage, radio and archives;
+C for long-form editorial; A for photography-led features and special issues.

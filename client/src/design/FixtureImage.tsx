@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { photoFor } from "./myContent";
 
 /**
  * Clearly labelled development fixture standing in for photography. It is deliberately
@@ -25,6 +26,7 @@ export function FixtureImage({
   id, alt, src, tag = true, className = "", style,
 }: { id: string; alt: string; src?: string; tag?: boolean; className?: string; style?: React.CSSProperties }) {
   const uid = useId().replace(/:/g, "");
+  src ??= photoFor(id);
   if (src) {
     return <img src={src} alt={alt} className={className} style={{ objectFit: "cover", width: "100%", height: "100%", display: "block", ...style }} loading="lazy" />;
   }

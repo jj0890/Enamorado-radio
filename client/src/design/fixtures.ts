@@ -31,6 +31,7 @@ export interface Recording {
   artwork?: string; // real artwork path; otherwise a fixture image id is used
   fixtureImage: string;
   relatedArticle?: string; // article slug
+  audioUrl?: string; // real audio, when you supply a mix file
   source: Source;
 }
 
@@ -74,7 +75,9 @@ export const station = {
   tz: "America/Chicago",
 };
 
-export const NOW = "2026-12-21T12:40:00-06:00"; // fixed so every screenshot is identical
+// Fixed so every screenshot is identical. Only content.ts moves it, for your own content or the quiet mode.
+export let NOW = "2026-12-21T12:40:00-06:00";
+export const setNow = (iso: string) => { NOW = iso; };
 
 export const live = {
   programme: "Midday Selections",
@@ -258,7 +261,7 @@ const tf = (tz: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeForma
 
 export const fmtTime = (iso: string) =>
   tf(station.tz, { hour: "numeric", minute: "2-digit", hour12: false }).format(new Date(iso));
-export const fmtRange = (a: string, b: string) => `${fmtTime(a)}–${fmtTime(b)}`;
+export const fmtRange = (a: string, b: string) => (a === b ? "All day" : `${fmtTime(a)}–${fmtTime(b)}`);
 export const fmtWeekday = (iso: string) => tf(station.tz, { weekday: "long" }).format(new Date(iso));
 export const fmtWeekdayShort = (iso: string) => tf(station.tz, { weekday: "short" }).format(new Date(iso));
 /** A bare YYYY-MM-DD parses as UTC midnight (the previous evening in Central time), so anchor it at noon. */

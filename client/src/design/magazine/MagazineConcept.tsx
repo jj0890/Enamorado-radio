@@ -5,7 +5,7 @@ import "@fontsource-variable/source-serif-4/opsz-italic.css";
 import "./magazine.css";
 import { articles, articleBySlug, issue, live, upcoming, residents, recordings, album, byId, fmtDuration, fmtLongDate, fmtRange, fmtTime, fmtWeekday, fmtWeekdayShort, type Recording } from "../fixtures";
 import { FILTERS, kindLabel, pad, useArchive } from "../useArchive";
-import { ArticleBody, DLink, EntryDetail, PlayerControls, playerLine, useNavigateKeepSearch } from "../shared";
+import { ArticleBody, DLink, EntryDetail, PlayerControls, playerLine, useNavigateKeepSearch, Wordmark } from "../shared";
 import { FixtureImage } from "../FixtureImage";
 import { href, type Route } from "../routing";
 import { cssVars, tokens } from "../tokens";
@@ -33,7 +33,7 @@ function Header({ view }: { view: Route["view"] }) {
   ];
   return (
     <header className="a-head">
-      <DLink to={href(C)} className="a-mark">Enamorado<br />Radio</DLink>
+      <DLink to={href(C)} className="a-mark"><Wordmark>Enamorado<br />Radio</Wordmark></DLink>
       <nav aria-label="Primary" className="a-nav">
         <ul>{nav.map(([l, to, cur]) => <li key={l}><DLink to={to} aria-current={cur ? "page" : undefined}>{l}</DLink></li>)}</ul>
       </nav>
@@ -70,7 +70,7 @@ function Tile({ r, open, onToggle }: { r: Recording; open: boolean; onToggle: ()
 
 function Home() {
   const [feat, essay, photo] = articles;
-  const picks = ["006", "004", "001"].map(id => byId(id)!);
+  const picks = ["006", "004", "001"].flatMap(id => byId(id) ?? []);
   const mixes = recordings.filter(r => r.kind === "community");
   const p = usePlayer();
   const line = playerLine(p);
@@ -95,18 +95,18 @@ function Home() {
       </section>
 
       <section className="a-pair" aria-label="More from the issue">
-        <article className="a-essay">
+        {essay && <article className="a-essay">
           <div className="a-essay-img"><FixtureImage id="p3" alt={essay.heroCaption} style={{ aspectRatio: "4 / 5" }} /></div>
           <p className="a-kicker">{essay.kind}</p>
           <h2 className="a-title"><DLink to={href(C, "article", essay.slug)}>{essay.title}</DLink></h2>
           <p className="a-deck a-deck--s">{essay.deck}</p>
-        </article>
-        <article className="a-photo">
+        </article>}
+        {photo && <article className="a-photo">
           <div className="a-photo-img"><FixtureImage id={photo.heroImage} alt={photo.heroCaption} /></div>
           <p className="a-kicker">{photo.kind}</p>
           <h2 className="a-title"><DLink to={href(C, "article", photo.slug)}>{photo.title}</DLink></h2>
           <p className="a-deck a-deck--s">{photo.deck}</p>
-        </article>
+        </article>}
       </section>
 
       <section className="a-listen" aria-labelledby="a-lh">
@@ -135,6 +135,7 @@ function Home() {
         <div>
           <h2 className="a-sec-s" id="community">Community mixes</h2>
           <ul className="a-list">
+            {!mixes.length && <li><span className="a-muted">Community mixes will appear here. Send us one.</span></li>}
             {mixes.map(r => (
               <li key={r.id}><button type="button" onClick={() => player.playRecording(r.id)}><span>{r.title}<small>{r.presenter}</small></span><span className="dz-tn">{fmtDuration(r.durationSec)}</span></button></li>
             ))}
@@ -149,6 +150,7 @@ function Home() {
         <div>
           <h2 className="a-sec-s">This week</h2>
           <ul className="a-list">
+            {!upcoming.length && <li><span className="a-muted">Nothing scheduled yet.</span></li>}
             {upcoming.map(b => <li key={b.id}><span className="a-time dz-tn">{fmtWeekdayShort(b.start)} {fmtTime(b.start)}</span><span>{b.programme}<small>{b.presenter}</small></span></li>)}
           </ul>
         </div>
@@ -184,6 +186,7 @@ function Radio({ openId }: { openId?: string }) {
           {p.mode === "live" && line.kind !== "warn" && <p className="a-np">Now playing<br /><strong>{live.nowPlaying.artist}</strong>, {live.nowPlaying.title}</p>}
         </div>
         <ol className="a-next" aria-label="Upcoming broadcasts">
+          {!upcoming.length && <li><span className="a-next-p">Nothing scheduled yet. The archive plays in the meantime.</span></li>}
           {upcoming.map(b => (
             <li key={b.id}>
               <span className="a-next-d">{fmtWeekdayShort(b.start)}</span>

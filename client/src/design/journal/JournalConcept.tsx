@@ -5,7 +5,7 @@ import "@fontsource-variable/source-serif-4/opsz-italic.css";
 import "./journal.css";
 import { articles, articleBySlug, issue, live, upcoming, residents, recordings, album, byId, fmtDayMonth, fmtDuration, fmtLongDate, fmtRange, fmtTime, fmtWeekdayShort, NOW, fmtWeekday, type Recording } from "../fixtures";
 import { FILTERS, kindLabel, pad, useArchive } from "../useArchive";
-import { ArticleBody, DLink, EntryDetail, PlayerControls, playerLine, useNavigateKeepSearch } from "../shared";
+import { ArticleBody, DLink, EntryDetail, PlayerControls, playerLine, useNavigateKeepSearch, Wordmark } from "../shared";
 import { FixtureImage } from "../FixtureImage";
 import { href, type Route } from "../routing";
 import { cssVars, tokens } from "../tokens";
@@ -24,7 +24,7 @@ function Masthead({ view }: { view: Route["view"] }) {
   return (
     <header className="j-head">
       <div className="j-head-row">
-        <h1 className="j-mast"><DLink to={href(C)}>Enamorado Radio</DLink></h1>
+        <h1 className="j-mast"><DLink to={href(C)}><Wordmark>Enamorado Radio</Wordmark></DLink></h1>
         <p className="j-head-meta"><span>San Antonio, TX</span><span className="dz-tn">{fmtWeekday(NOW)} {fmtDayMonth(NOW)}.{NOW.slice(0, 4)}</span><span>Issue {issue.number}</span></p>
       </div>
       <nav aria-label="Primary" className="j-nav">
@@ -80,6 +80,7 @@ function Rows({ items, openId, onToggle, years = false }: { items: Recording[]; 
 
 const Sched = () => (
   <ol className="j-sched">
+    {!upcoming.length && <li><span className="j-muted">Nothing scheduled yet.</span></li>}
     {upcoming.map(b => (
       <li key={b.id}><span className="j-sched-d">{fmtWeekdayShort(b.start)}</span><span className="j-sched-t dz-tn">{fmtTime(b.start)}</span><span className="j-sched-p">{b.programme}<small>{b.presenter}</small></span></li>
     ))}
@@ -128,6 +129,7 @@ function Home() {
         <section aria-labelledby="j-le">
           <h2 className="j-label" id="j-le">Latest editorial</h2>
           <ul className="j-list">
+            {!rest.length && <li><span className="j-muted">The next piece is on its way.</span></li>}
             {rest.map(a => (
               <li key={a.slug}><DLink to={href(C, "article", a.slug)}><span className="j-li-k">{a.kind} · <span className="dz-tn">{a.readingMinutes} min</span></span><span className="j-li-t">{a.title}</span><span className="j-li-d">{a.deck}</span></DLink></li>
             ))}
@@ -136,6 +138,7 @@ function Home() {
         <section aria-labelledby="community">
           <h2 className="j-label" id="community">Community</h2>
           <ul className="j-list j-list--tight">
+            {!mixes.length && <li><span className="j-muted">Community mixes will appear here. Send us one.</span></li>}
             {mixes.map(r => (
               <li key={r.id}><button type="button" onClick={() => player.playRecording(r.id)}><span className="j-li-t">{r.title}</span><span className="j-li-d">{r.presenter} · <span className="dz-tn">{fmtDuration(r.durationSec)}</span></span></button></li>
             ))}

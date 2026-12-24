@@ -3,7 +3,7 @@ import "@fontsource-variable/public-sans/wght.css";
 import "./archive.css";
 import { articles, articleBySlug, issue, live, upcoming, residents, recordings, album, fmtDayMonth, fmtDuration, fmtLongDate, fmtRange, fmtWeekday, fmtWeekdayShort, fmtTime, NOW, byId, type Recording } from "../fixtures";
 import { FILTERS, pad, useArchive, kindLabel } from "../useArchive";
-import { ArticleBody, DLink, EntryDetail, PlayerControls, playerLine, useNavigateKeepSearch } from "../shared";
+import { ArticleBody, DLink, EntryDetail, PlayerControls, playerLine, useNavigateKeepSearch, Wordmark } from "../shared";
 import { FixtureImage } from "../FixtureImage";
 import { href, type Route } from "../routing";
 import { cssVars, tokens } from "../tokens";
@@ -29,7 +29,7 @@ function Masthead({ view }: { view: Route["view"] }) {
         <span className="b-onair"><i className={`b-dot${line.kind === "warn" ? " is-off" : ""}`} aria-hidden /> {line.kind === "warn" ? line.title : `On air: ${live.programme}`}</span>
         <span>Issue {issue.number}</span>
       </div>
-      <h1 className="b-mast"><DLink to={href(C)}>Enamorado Radio</DLink></h1>
+      <h1 className="b-mast"><DLink to={href(C)}><Wordmark>Enamorado Radio</Wordmark></DLink></h1>
       <nav aria-label="Primary" className="b-nav">
         <ul>{nav.map(([l, to, cur]) => <li key={l}><DLink to={to} aria-current={cur ? "page" : undefined}>{l}</DLink></li>)}</ul>
       </nav>
@@ -84,6 +84,7 @@ function ListeningColumn() {
       <PlayerControls />
       <Label>Up next</Label>
       <ol className="b-sched">
+        {!upcoming.length && <li><span>Nothing scheduled yet.</span></li>}
         {upcoming.map(b => (
           <li key={b.id}><span className="dz-tn">{fmtWeekdayShort(b.start)} {fmtTime(b.start)}</span><span>{b.programme}<small>{b.presenter}</small></span></li>
         ))}
@@ -113,6 +114,7 @@ function Home() {
   const [feat, ...rest] = articles;
   const week = (
     <ol className="b-sched">
+      {!upcoming.length && <li><span>Nothing scheduled yet.</span></li>}
       {upcoming.map(b => (
         <li key={b.id}><span className="dz-tn">{fmtWeekdayShort(b.start)} {fmtTime(b.start)}</span><span>{b.programme}<small>{b.presenter}</small></span></li>
       ))}
@@ -152,6 +154,7 @@ function Home() {
         <section className="b-s b-s-index" aria-labelledby="b-issue">
           <Label id="b-issue">Also in issue {issue.number}</Label>
           <ul className="b-index">
+            {!rest.length && <li>The next piece is on its way.</li>}
             {rest.map(a => (
               <li key={a.slug}><DLink to={href(C, "article", a.slug)}><span>{a.title}</span><small>{a.kind} · <span className="dz-tn">{a.readingMinutes}</span> min</small></DLink></li>
             ))}
@@ -178,6 +181,7 @@ function Home() {
         <section className="b-s b-s-community" aria-labelledby="community">
           <Label id="community">Community</Label>
           <ul className="b-mixes">
+            {!mixes.length && <li>Community mixes will appear here. Send us one.</li>}
             {mixes.map(r => (
               <li key={r.id}>
                 <button type="button" onClick={() => player.playRecording(r.id)}>

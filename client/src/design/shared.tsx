@@ -36,9 +36,9 @@ export function EntryDetail({ r, concept }: { r: Recording; concept: ConceptId }
           </button>
           <CopyLink path={permalink} />
         </div>
-        <p className="dz-d-note"><span className="dz-d-label">Selector’s note</span>{r.note}</p>
-        <p className="dz-d-desc">{r.description}</p>
-        <div className="dz-d-label">Tracklist</div>
+        {r.note && <p className="dz-d-note"><span className="dz-d-label">Selector’s note</span>{r.note}</p>}
+        {r.description && <p className="dz-d-desc">{r.description}</p>}
+        {r.tracklist.length > 0 && <div className="dz-d-label">Tracklist</div>}
         <ol className="dz-d-tracks">
           {r.tracklist.map(t => (
             <li key={t.at + t.title}><span className="dz-tn">{fmtDuration(t.at)}</span><span>{t.artist} — {t.title}</span></li>
@@ -94,15 +94,20 @@ export const companion = (a: Article) => (a.companion ? byId(a.companion) : unde
 export const labelFor = (r: Recording) => `${pad(r.number)} ${r.title}, ${kindLabel(r)}, ${fmtLongDate(r.date)}`;
 
 // ── Player ───────────────────────────────────────────────────────────────────
+import { logoUrl } from "./myContent";
 import { live, upcoming, fmtWeekdayShort, fmtRange, fmtTime } from "./fixtures";
 import type { PlayerState } from "./player";
+
+/** Your logo if you have supplied one, otherwise the concept's typeset wordmark. */
+export const Wordmark = ({ children }: { children: ReactNode }) =>
+  logoUrl ? <img src={logoUrl} alt="Enamorado Radio" style={{ display: "block", height: "1.4em", maxWidth: "100%", objectFit: "contain" }} /> : <>{children}</>;
 
 export interface PlayerLine { kind: "live" | "archive" | "idle" | "warn"; title: string; sub: string; status: string }
 
 /** What the player says in every state. One source of truth for all three concepts. */
 export function playerLine(p: PlayerState): PlayerLine {
   const next = upcoming[0];
-  const nextText = `Next: ${fmtWeekdayShort(next.start)} ${fmtTime(next.start)} CT, ${next.programme}`;
+  const nextText = next ? `Next: ${fmtWeekdayShort(next.start)} ${fmtTime(next.start)} CT, ${next.programme}` : "No broadcast scheduled yet. The archive still plays.";
   if (p.status === "offline")
     return { kind: "warn", title: "Off air", sub: nextText, status: "The station is off air right now." };
   if (p.status === "unavailable")

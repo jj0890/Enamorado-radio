@@ -87,3 +87,8 @@ admins_temp.json
 
 # Design review screenshots are documentation
 !docs/design-exploration/screenshots/*.jpg
+
+# Your own material for the design comparison. Kept off GitHub.
+client/src/design/my-content/*
+!client/src/design/my-content/README.md
+!client/src/design/my-content/example-*

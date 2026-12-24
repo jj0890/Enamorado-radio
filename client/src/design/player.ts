@@ -32,7 +32,7 @@ function initial(): PlayerState {
   if (f === "loading") return { ...base, status: "loading" };
   if (f === "live") return { ...base, status: "playing" };
   if (f === "archive") {
-    const r = byId("003")!;
+    const r = byId("003") ?? byId("001")!;
     return { ...base, mode: "archive", status: "playing", recordingId: r.id, position: 14 * 60 + 22, duration: r.durationSec };
   }
   return base;
@@ -46,12 +46,34 @@ let pending: ReturnType<typeof setTimeout> | null = null;
 const emit = () => listeners.forEach(l => l());
 const set = (p: Partial<PlayerState>) => {
   state = { ...state, ...p };
+  syncAudio(p);
   syncTimer();
   emit();
 };
 
+// A supplied mix file plays for real; everything else stays simulated.
+let audio: HTMLAudioElement | null = null;
+const audioSrc = () => (state.mode === "archive" && state.recordingId ? byId(state.recordingId)?.audioUrl : undefined);
+
+function syncAudio(changed: Partial<PlayerState>) {
+  const src = audioSrc();
+  if (!src) return audio?.pause();
+  if (!audio) {
+    audio = new Audio();
+    audio.ontimeupdate = () => { if (audioSrc()) { state = { ...state, position: Math.floor(audio!.currentTime) }; emit(); } };
+    audio.onloadedmetadata = () => { if (audioSrc()) { state = { ...state, duration: Math.floor(audio!.duration) }; emit(); } };
+    audio.onended = () => set({ status: "paused" });
+  }
+  if (audio.getAttribute("src") !== src) audio.src = src;
+  if (changed.position !== undefined && Math.abs(audio.currentTime - changed.position) > 1) audio.currentTime = changed.position;
+  audio.volume = state.volume;
+  audio.muted = state.muted;
+  if (state.status === "playing") audio.play().catch(() => { state = { ...state, status: "paused" }; emit(); });
+  else audio.pause();
+}
+
 function syncTimer() {
-  const need = state.status === "playing" && state.mode === "archive";
+  const need = state.status === "playing" && state.mode === "archive" && !audioSrc();
   if (need && !timer) {
     timer = setInterval(() => {
       if (state.position >= state.duration) return set({ status: "paused", position: state.duration });
