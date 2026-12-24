@@ -64,7 +64,10 @@ export default function EditorDashboard({ onLogout, currentUser }: EditorDashboa
     queryFn: () =>
       fetch(`/api/editorial/projects?assignedTo=${encodeURIComponent(currentUser || '')}`, {
         credentials: 'include',
-      }).then(r => r.json()),
+      }).then(r => {
+        if (!r.ok) throw new Error(`Failed to load projects (${r.status})`);
+        return r.json();
+      }),
     enabled: !!currentUser,
     refetchInterval: 60000,
   });

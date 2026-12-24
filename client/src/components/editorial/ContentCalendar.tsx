@@ -50,7 +50,10 @@ export default function ContentCalendar() {
     queryKey: ["/api/editorial/calendar", monthKey(year, month)],
     queryFn: () =>
       fetch(`/api/editorial/calendar?month=${monthKey(year, month)}`, { credentials: "include" })
-        .then(r => r.json()),
+        .then(r => {
+          if (!r.ok) throw new Error(`Failed to load calendar (${r.status})`);
+          return r.json();
+        }),
     refetchInterval: 60000,
   });
 
