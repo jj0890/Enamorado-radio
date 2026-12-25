@@ -11,7 +11,7 @@ export async function staffApi<T = any>(method: string, url: string, body?: unkn
   return data as T;
 }
 
-export interface Whoami { id?: number; role: string | null; user?: string; displayName?: string; isAdmin: boolean }
+export interface Whoami { id?: number; role: string | null; radioRole?: string | null; user?: string; displayName?: string; isAdmin: boolean }
 export const whoamiQuery = {
   queryKey: ["/api/admin/whoami"],
   queryFn: () => staffApi<Whoami>("GET", "/api/admin/whoami"),

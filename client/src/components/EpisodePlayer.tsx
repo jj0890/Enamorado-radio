@@ -264,8 +264,14 @@ export function EpisodePlayer({ episode }: EpisodePlayerProps) {
               <h1 className="text-3xl md:text-4xl font-bold mb-2 font-mono">{episode.title}</h1>
               <p className="text-gray-400 text-lg mb-2 font-mono">{episode.hostName}</p>
               <p className="text-gray-500 text-sm mb-4 font-mono">
-                {episode.seriesTitle} • {formatTime(episode.duration)}
+                {[episode.seriesTitle, episode.duration > 0 && formatTime(episode.duration)].filter(Boolean).join(" • ")}
               </p>
+              {!!episode.guests?.length && (
+                <p className="text-gray-400 text-sm mb-2 font-mono">With {episode.guests.join(", ")}</p>
+              )}
+              {episode.artworkCredit && (
+                <p className="text-gray-500 text-xs mb-4 font-mono">Artwork: {episode.artworkCredit}</p>
+              )}
               {episode.description && (
                 <p className="text-gray-400 text-sm mb-4 leading-relaxed">
                   {episode.description}

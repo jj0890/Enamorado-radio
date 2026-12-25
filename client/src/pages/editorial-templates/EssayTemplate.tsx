@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import RelatedListening, { type ListeningItem } from "@/components/editorial/RelatedListening";
 import { useRoute, Link } from "wouter";
 import Navigation from "@/components/Navigation";
 import { renderableHtml } from "@shared/sanitizeHtml";
@@ -6,6 +7,7 @@ import { ArticleCredits, ArticlePhotos } from "@/components/editorial/ArticleCre
 import { ArrowLeft, ExternalLink, Share2 } from "lucide-react";
 
 interface EssayContent {
+  relatedMedia?: ListeningItem[];
   id: number;
   title: string;
   description: string;
@@ -246,6 +248,7 @@ export default function EssayTemplate() {
 
         <ArticlePhotos images={content.images} coverImage={content.coverImage} imageCaptions={content.imageCaptions} title={content.title} />
 
+        <RelatedListening items={content.relatedMedia} className="mt-14" />
         <ArticleCredits coverImage={content.coverImage} imageCaptions={content.imageCaptions} credits={content.credits} />
 
         {/* Author bio */}

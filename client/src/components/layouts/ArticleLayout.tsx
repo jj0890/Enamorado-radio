@@ -1,4 +1,5 @@
 import { ArticleCredits, ArticlePhotos, type ImageCaptions } from "@/components/editorial/ArticleCredits";
+import RelatedListening from "@/components/editorial/RelatedListening";
 import Navigation from "@/components/Navigation";
 import { renderableHtml } from "@shared/sanitizeHtml";
 import { Share2, ArrowLeft, ExternalLink } from "lucide-react";
@@ -80,12 +81,6 @@ function embedLabel(type: string): string {
   if (type === "bandcamp") return "Bandcamp";
   if (type === "youtube") return "YouTube";
   return type.toUpperCase();
-}
-
-function relatedHref(item: RelatedMediaItem): string {
-  if (item.type === "episode") return `/episode/${item.id}`;
-  if (item.type === "mix") return `/community/${item.id}`;
-  return "/albums";
 }
 
 export default function ArticleLayout({
@@ -304,59 +299,7 @@ export default function ArticleLayout({
         )}
         <ArticleCredits coverImage={content.coverImageUrl} imageCaptions={content.imageCaptions} credits={content.credits} />
 
-        {/* Related listening */}
-        {content.relatedMedia && content.relatedMedia.length > 0 && (
-          <div className="mt-14 pb-16">
-            <div style={{ height: "1px", background: "var(--editorial-rule)" }} />
-            <p
-              className="font-mono text-[10px] uppercase tracking-widest mt-6 mb-4"
-              style={{ color: "var(--editorial-meta)" }}
-            >
-              Related listening
-            </p>
-            <div className="flex flex-col gap-0">
-              {content.relatedMedia.map((item, i) => (
-                <a
-                  key={`${item.type}-${item.id}`}
-                  href={relatedHref(item)}
-                  className="flex items-center gap-3 group py-3 no-underline"
-                  style={{
-                    borderTop: i > 0 ? "1px solid var(--editorial-rule)" : "none",
-                  }}
-                >
-                  {item.coverImage ? (
-                    <img
-                      src={item.coverImage}
-                      alt=""
-                      className="w-10 h-10 object-cover shrink-0"
-                      style={{ borderRadius: "var(--radius)" }}
-                    />
-                  ) : (
-                    <div
-                      className="w-10 h-10 shrink-0"
-                      style={{ background: "var(--paper-cool)", borderRadius: "var(--radius)" }}
-                    />
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <span
-                      className="font-mono text-[10px] uppercase tracking-widest block"
-                      style={{ color: "var(--editorial-meta)" }}
-                    >
-                      {item.type}
-                    </span>
-                    <span
-                      className="font-display font-700 uppercase text-sm leading-tight truncate block group-hover:text-olive transition-colors"
-                      style={{ color: "var(--editorial-display)" }}
-                    >
-                      {item.title}
-                    </span>
-                  </div>
-                  <span className="font-mono text-xs shrink-0" style={{ color: "var(--olive)" }}>→</span>
-                </a>
-              ))}
-            </div>
-          </div>
-        )}
+        <RelatedListening items={content.relatedMedia} />
 
         {(!content.relatedMedia || content.relatedMedia.length === 0) && (
           <div className="mb-16 mt-10">

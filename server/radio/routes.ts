@@ -51,6 +51,7 @@ const details = z.object({
   coverArtUrl: link,
   rightsNotes: text(3000),
   rightsConfirmed: z.boolean().optional(),
+  duration: z.number().int().min(0).max(43200).optional(), // seconds, read from the file by the browser
 });
 const started = details.extend({
   showId: z.number().int().positive(),
@@ -108,6 +109,14 @@ async function move(row: EpisodeSubmission, changes: Partial<EpisodeSubmission>)
 }
 
 /** The server's file locations never leave it; private notes stay with producers. */
+/** The episode page reads seconds; hosts type "12:30". */
+function publicTracklist(tracks: unknown): string | null {
+  if (!Array.isArray(tracks) || !tracks.length) return null;
+  return JSON.stringify(tracks.map(({ time, artist, title }) => ({
+    artist, title, ...(time ? { timestamp: String(time).split(":").reduce((total, part) => total * 60 + Number(part), 0) } : {}),
+  })));
+}
+
 export function submissionView(row: EpisodeSubmission, producer: boolean) {
   const { audioFilePath, coverArtPath, azuracastMediaPath, azuracastFileId, azuracastPlaylistId, adminNotes, transferError, ...rest } = row;
   return { ...rest, hasAudio: !!audioFilePath, ...(producer ? { adminNotes, transferError, onStation: !!azuracastMediaPath } : {}) };
@@ -410,7 +419,7 @@ export function registerRadioDesk(app: Express) {
       seriesTitle: show?.title ?? row.seriesTitle, showId: row.showId, guests: row.guests,
       airDate: row.airedAt!, duration: row.duration ?? 0, genre: row.genre, tags: row.tags,
       artworkUrl: row.coverArtUrl ?? show?.artworkUrl, artworkCredit: row.artworkCredit,
-      tracklist: row.tracklist ? JSON.stringify(row.tracklist) : null, status: "published",
+      tracklist: publicTracklist(row.tracklist), status: "published",
     };
     // One episode per recording, however many times this is pressed
     let episodeId = row.archiveEpisodeId;

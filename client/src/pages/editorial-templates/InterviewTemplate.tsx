@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import RelatedListening, { type ListeningItem } from "@/components/editorial/RelatedListening";
 import { useRoute, Link } from "wouter";
 import Navigation from "@/components/Navigation";
 import { ArrowLeft, ExternalLink, Share2, Music } from "lucide-react";
@@ -8,6 +9,7 @@ import { ArticleCredits, ArticlePhotos } from "@/components/editorial/ArticleCre
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 interface InterviewContent {
+  relatedMedia?: ListeningItem[];
   id: number;
   title: string;
   type?: string;                  // interview | community-spotlight | essay | photoshoot
@@ -397,6 +399,7 @@ export default function InterviewTemplate() {
           </div>
         )}
 
+        <RelatedListening items={content.relatedMedia} className="mt-14" />
         <ArticleCredits coverImage={content.coverImage} imageCaptions={content.imageCaptions} credits={content.credits} />
       </main>
 

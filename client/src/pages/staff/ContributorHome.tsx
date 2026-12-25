@@ -43,6 +43,7 @@ export default function ContributorHome({ onLogout }: { onLogout: () => void }) 
           <span className="font-mono font-bold text-navy tracking-wider">ENAMORADO · WRITING</span>
           <div className="flex items-center gap-2">
             <NotificationBell />
+            {me?.radioRole && <Button asChild variant="ghost" size="sm"><Link href="/admin/radio">Radio</Link></Button>}
             <Button asChild variant="ghost" size="sm"><Link href="/admin/account">My account</Link></Button>
             <Button variant="ghost" size="sm" onClick={onLogout}>Sign out</Button>
           </div>

@@ -35,6 +35,7 @@ import StaffAdmin from "@/pages/staff/StaffAdmin";
 import MyAccount from "@/pages/staff/MyAccount";
 import ContributorHome from "@/pages/staff/ContributorHome";
 import ContributorEditor from "@/pages/staff/ContributorEditor";
+import RadioDesk from "@/pages/staff/RadioDesk";
 import { useLocation, Link } from "wouter";
 import { ShieldAlert } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,7 +45,11 @@ interface AdminAuthData {
   authenticated: boolean;
   user?: string;
   role?: 'viewer' | 'contributor' | 'editor' | 'admin';
+  radioRole?: 'producer' | 'dj' | null;
 }
+
+// Station programming screens: administrators and radio producers
+const PRODUCER_ROUTES = ['/admin/episode-queue', '/admin/schedule-management', '/admin/upload'];
 
 // Define admin-only routes (editors cannot access these)
 const ADMIN_ONLY_ROUTES = [
@@ -63,7 +68,7 @@ const ADMIN_ONLY_ROUTES = [
 ];
 
 // Access Denied component for non-admins trying to access admin-only pages
-function AccessDenied({ role, onLogout }: { role?: string; onLogout: () => void }) {
+function AccessDenied({ role, needs = "Admin", onLogout }: { role?: string; needs?: string; onLogout: () => void }) {
   return (
     <div className="min-h-screen bg-[#FEFCF9] flex items-center justify-center p-6">
       <Card className="max-w-md">
@@ -82,11 +87,11 @@ function AccessDenied({ role, onLogout }: { role?: string; onLogout: () => void 
           <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
             <p className="text-sm text-gray-700">
               <strong>Your role:</strong> {role || 'Unknown'}<br/>
-              <strong>Required role:</strong> Admin
+              <strong>Required role:</strong> {needs}
             </p>
           </div>
           <p className="text-sm text-gray-600">
-            This page is restricted to administrators only. If you believe you should have access, please contact your system administrator.
+            This page is restricted. If you believe you should have access, please contact your system administrator.
           </p>
           <div className="flex gap-3">
             <Button asChild variant="default" className="flex-1">
@@ -176,6 +181,14 @@ export default function AdminAuthWrapper() {
     const isAdmin = authData?.role === 'admin';
 
     if (normalizedPath === '/admin/account') return <MyAccount />;
+
+    const producer = isAdmin || authData?.radioRole === 'producer';
+    if (normalizedPath === '/admin/radio' && (isAdmin || authData?.radioRole)) return <RadioDesk onLogout={handleLogout} />;
+    // Radio-only accounts have no newsroom, so the desk is their home
+    if (authData?.role === 'viewer' && authData.radioRole) return <RadioDesk onLogout={handleLogout} />;
+    if (PRODUCER_ROUTES.includes(normalizedPath) && !producer) {
+      return <AccessDenied role={authData?.role} needs="Radio producer" onLogout={handleLogout} />;
+    }
 
     // Contributors never see the newsroom or station screens
     if (authData?.role !== 'admin' && authData?.role !== 'editor') {

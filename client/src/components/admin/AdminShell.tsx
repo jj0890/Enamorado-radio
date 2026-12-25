@@ -47,6 +47,7 @@ export interface NavItem {
   icon: ComponentType<{ className?: string }>;
   badge?: number;
   roles?: ('admin' | 'editor')[];
+  producer?: boolean; // only for people who run programming
 }
 
 const adminNavSections: NavSection[] = [
@@ -72,7 +73,7 @@ const adminNavSections: NavSection[] = [
     defaultOpen: true,
     items: [
       { href: "/admin/mix-submissions", label: "Mixes", icon: Music },
-      { href: "/admin/episode-queue", label: "Episodes", icon: Headphones },
+      { href: "/admin/episode-queue", label: "Episodes", icon: Headphones, producer: true },
       { href: "/admin/albums", label: "Albums", icon: Disc },
       { href: "/admin/hero-banners", label: "Hero Banners", icon: Image },
       { href: "/admin/playlist-submissions", label: "Playlists", icon: ListMusic },
@@ -83,8 +84,9 @@ const adminNavSections: NavSection[] = [
     title: "Schedule",
     defaultOpen: false,
     items: [
-      { href: "/admin/schedule-management", label: "Schedule Manager", icon: Calendar },
-      { href: "/admin/upload", label: "Episode Upload", icon: Upload },
+      { href: "/admin/radio", label: "Radio Desk", icon: Radio, producer: true },
+      { href: "/admin/schedule-management", label: "Schedule Manager", icon: Calendar, producer: true },
+      { href: "/admin/upload", label: "Episode Upload", icon: Upload, producer: true },
     ]
   },
   {
@@ -175,6 +177,7 @@ export default function AdminShell({
   const filteredSections = adminNavSections.map(section => ({
     ...section,
     items: section.items.filter(item => {
+      if (item.producer && !(userRole === 'admin' || whoami?.radioRole === 'producer')) return false;
       if (!item.roles) return true;
       return item.roles.includes(userRole);
     })

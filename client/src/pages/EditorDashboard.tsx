@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { whoamiQuery } from "@/lib/staffApi";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -54,6 +55,7 @@ const TYPE_ICON: Record<string, React.ElementType> = {
 const SECTION_ORDER: WorkflowStatus[] = ['in-review', 'copy-edit', 'changes-requested', 'in-progress', 'planning', 'ready', 'published', 'featured'];
 
 export default function EditorDashboard({ onLogout, currentUser }: EditorDashboardProps) {
+  const { data: whoami } = useQuery(whoamiQuery);
   const [view, setView] = useState<"my-work" | "calendar">("my-work");
   // All projects assigned to this editor
   const { data: myProjects = [], isLoading: projectsLoading } = useQuery<EditorialProject[]>({
@@ -134,6 +136,7 @@ export default function EditorDashboard({ onLogout, currentUser }: EditorDashboa
               </Button>
             </Link>
             <NotificationBell />
+            {whoami?.radioRole && <Button asChild variant="ghost" size="sm" className="font-mono text-xs"><Link href="/admin/radio">Radio</Link></Button>}
             <Button asChild variant="ghost" size="sm" className="font-mono text-xs">
               <Link href="/admin/account">My account</Link>
             </Button>

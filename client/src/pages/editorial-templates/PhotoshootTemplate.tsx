@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import RelatedListening, { type ListeningItem } from "@/components/editorial/RelatedListening";
 import { useRoute, Link } from "wouter";
 import Navigation from "@/components/Navigation";
 import { renderableHtml } from "@shared/sanitizeHtml";
@@ -9,6 +10,7 @@ import { ArrowLeft, Calendar, User, Share2, Heart, Bookmark, ExternalLink } from
 import CoverFlow from "@/components/CoverFlow";
 
 interface PhotoshootContent {
+  relatedMedia?: ListeningItem[];
   id: number;
   title: string;
   description: string;
@@ -114,6 +116,7 @@ export default function PhotoshootTemplate() {
           </div>
         )}
 
+        <RelatedListening items={content.relatedMedia} className="mx-6 md:mx-12 mb-8 text-white" />
         <ArticleCredits coverImage={content.coverImage} imageCaptions={content.imageCaptions} className="mx-6 md:mx-12 mb-8 text-white" />
 
         {content.credits && Object.keys(content.credits).length > 0 && (
@@ -265,6 +268,7 @@ export default function PhotoshootTemplate() {
               </div>
             )}
 
+            <RelatedListening items={content.relatedMedia} className="mx-6 md:mx-12 mb-8 text-white" />
             <ArticleCredits coverImage={content.coverImage} imageCaptions={content.imageCaptions} className="mx-6 md:mx-12 mb-8 text-white" />
 
             {/* Credits Section */}
@@ -360,6 +364,7 @@ export default function PhotoshootTemplate() {
             <div className="mt-16 prose prose-lg dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: renderableHtml(content.content) }} />
           )}
 
+          <RelatedListening items={content.relatedMedia} className="mt-10" />
           <ArticleCredits coverImage={content.coverImage} imageCaptions={content.imageCaptions} />
 
           {/* Credits */}

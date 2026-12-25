@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { apiRequest } from '@/lib/queryClient';
+import { apiRequest, serverMessage } from '@/lib/queryClient';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
@@ -28,13 +28,15 @@ export default function ResidentLogin({ onLogin }: ResidentLoginProps) {
       onLogin();
     },
     onError: (error: any) => {
-      const errorMessage = error?.message || 'Login failed';
+      const errorMessage = serverMessage(error) || 'Login failed';
       toast({
         title: "Login Failed",
         description: errorMessage === 'invalid credentials' 
           ? "Invalid username or password."
           : errorMessage === 'account disabled'
           ? "Your account has been disabled. Please contact admin."
+          : errorMessage.startsWith('Too many attempts')
+          ? errorMessage
           : "An error occurred. Please try again.",
         variant: "destructive",
       });

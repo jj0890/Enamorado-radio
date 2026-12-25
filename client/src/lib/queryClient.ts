@@ -7,6 +7,12 @@ async function throwIfResNotOk(res: Response) {
   }
 }
 
+/** The sentence the server sent, without the status code and JSON around it. */
+export function serverMessage(error: unknown): string {
+  const raw = (error as Error | undefined)?.message ?? "";
+  try { return JSON.parse(raw.replace(/^\d+: /, "")).error || raw; } catch { return raw; }
+}
+
 export async function apiRequest(
   method: string,
   url: string,

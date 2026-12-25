@@ -10,14 +10,20 @@ import { staffApi, whoamiQuery } from "@/lib/staffApi";
 
 interface Account {
   id: number; username: string; displayName: string; email: string | null;
-  role: string; status: "active" | "invited" | "deactivated";
+  role: string; radioRole: string | null; status: "active" | "invited" | "deactivated";
 }
 interface SetupLink { path: string; purpose: "invite" | "reset"; expiresInHours: number }
 
 const ROLES = [
   { value: "contributor", label: "Contributor", can: "Writes assigned articles and submits them for review" },
-  { value: "editor", label: "Editor", can: "Assigns, reviews, copy-edits and schedules" },
-  { value: "admin", label: "Administrator", can: "Everything, including accounts and publishing" },
+  { value: "editor", label: "Editor", can: "Assigns, reviews, schedules and publishes" },
+  { value: "admin", label: "Administrator", can: "Everything: accounts, newsroom and station" },
+  { value: "viewer", label: "None (radio only)", can: "No newsroom access. Give them a radio role" },
+];
+const RADIO_ROLES = [
+  { value: "", label: "None", can: "" },
+  { value: "producer", label: "Producer", can: "Runs programmes and the timetable, approves and publishes recordings" },
+  { value: "dj", label: "DJ", can: "Submits recordings for their own programmes" },
 ];
 const select = "border border-gray-200 rounded-md px-2 py-1.5 text-sm bg-white";
 
@@ -28,7 +34,7 @@ export default function StaffAdmin() {
   const { data: accounts = [], error } = useQuery<Account[]>({
     queryKey: ["/api/staff"], queryFn: () => staffApi("GET", "/api/staff"),
   });
-  const [form, setForm] = useState({ displayName: "", username: "", email: "", role: "contributor" });
+  const [form, setForm] = useState({ displayName: "", username: "", email: "", role: "contributor", radioRole: "" });
   const [link, setLink] = useState<{ name: string; url: string; hours: number; purpose: string } | null>(null);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["/api/staff"] });
@@ -37,16 +43,16 @@ export default function StaffAdmin() {
     setLink({ name, url: window.location.origin + l.path, hours: l.expiresInHours, purpose: l.purpose });
 
   const invite = useMutation({
-    mutationFn: () => staffApi<{ account: Account; link: SetupLink }>("POST", "/api/staff", { ...form, email: form.email || null }),
+    mutationFn: () => staffApi<{ account: Account; link: SetupLink }>("POST", "/api/staff", { ...form, email: form.email || null, radioRole: form.radioRole || null }),
     onSuccess: ({ account, link }) => {
-      setForm({ displayName: "", username: "", email: "", role: "contributor" });
+      setForm({ displayName: "", username: "", email: "", role: "contributor", radioRole: "" });
       show(account.displayName, link);
       refresh();
     },
     onError: failed,
   });
   const update = useMutation({
-    mutationFn: ({ id, ...changes }: { id: number; role?: string; active?: boolean }) => staffApi("PATCH", `/api/staff/${id}`, changes),
+    mutationFn: ({ id, ...changes }: { id: number; role?: string; radioRole?: string | null; active?: boolean }) => staffApi("PATCH", `/api/staff/${id}`, changes),
     onSuccess: () => { toast({ title: "Account updated" }); refresh(); },
     onError: failed,
   });
@@ -76,26 +82,34 @@ export default function StaffAdmin() {
 
       <form
         onSubmit={e => { e.preventDefault(); invite.mutate(); }}
-        className="mb-8 bg-white border border-gray-200 rounded-lg p-4 grid gap-3 md:grid-cols-5 items-end"
+        className="mb-8 bg-white border border-gray-200 rounded-lg p-4 grid gap-3 md:grid-cols-3 lg:grid-cols-6 items-end"
       >
         <div><Label htmlFor="s-name">Name (byline)</Label><Input id="s-name" required value={form.displayName} onChange={e => setForm({ ...form, displayName: e.target.value })} /></div>
         <div><Label htmlFor="s-user">Username</Label><Input id="s-user" required value={form.username} onChange={e => setForm({ ...form, username: e.target.value })} /></div>
         <div><Label htmlFor="s-email">Email (private)</Label><Input id="s-email" type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} /></div>
         <div>
-          <Label htmlFor="s-role">Role</Label>
+          <Label htmlFor="s-role">Newsroom role</Label>
           <select id="s-role" className={`${select} w-full h-10`} value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}>
             {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
           </select>
         </div>
+        <div>
+          <Label htmlFor="s-radio">Radio role</Label>
+          <select id="s-radio" className={`${select} w-full h-10`} value={form.radioRole} onChange={e => setForm({ ...form, radioRole: e.target.value })}>
+            {RADIO_ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+          </select>
+        </div>
         <Button type="submit" disabled={invite.isPending} className="bg-navy">{invite.isPending ? "Creating…" : "Invite"}</Button>
-        <p className="md:col-span-5 text-xs text-gray-500">{ROLES.find(r => r.value === form.role)?.can}.</p>
+        <p className="md:col-span-3 lg:col-span-6 text-xs text-gray-500">
+          {[ROLES.find(r => r.value === form.role)?.can, RADIO_ROLES.find(r => r.value === form.radioRole)?.can].filter(Boolean).join(". ")}.
+        </p>
       </form>
 
       {error && <p role="alert" className="text-red-600 text-sm">{(error as Error).message}</p>}
       <div className="bg-white border border-gray-200 rounded-lg overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-gray-500 border-b">
-            <tr><th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Role</th><th className="p-3">Status</th><th className="p-3 text-right">Actions</th></tr>
+            <tr><th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Newsroom</th><th className="p-3">Radio</th><th className="p-3">Status</th><th className="p-3 text-right">Actions</th></tr>
           </thead>
           <tbody>
             {accounts.map(a => {
@@ -108,7 +122,12 @@ export default function StaffAdmin() {
                     <select className={select} aria-label={`Role for ${a.username}`} value={a.role} disabled={self}
                       onChange={e => update.mutate({ id: a.id, role: e.target.value })}>
                       {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
-                      {a.role === "viewer" && <option value="viewer">Viewer</option>}
+                    </select>
+                  </td>
+                  <td className="p-3">
+                    <select className={select} aria-label={`Radio role for ${a.username}`} value={a.radioRole ?? ""}
+                      onChange={e => update.mutate({ id: a.id, radioRole: e.target.value || null })}>
+                      {RADIO_ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
                     </select>
                   </td>
                   <td className="p-3"><Badge variant={a.status === "active" ? "default" : "outline"}>{a.status}</Badge></td>

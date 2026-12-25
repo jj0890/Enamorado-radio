@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, serverMessage } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,7 +32,7 @@ export default function AdminLogin({ onLogin }: AdminLoginProps) {
     onError: (error: any) => {
       toast({
         title: "Login Failed",
-        description: error.message || "Invalid credentials.",
+        description: serverMessage(error) || "Invalid credentials.",
         variant: "destructive",
       });
     },
