@@ -332,7 +332,7 @@ function RecordingPanel({ recording: r, producer, slot, onClose }: { recording: 
       )}
       {producer && r.transferError && r.status === "approved" && (
         <p role="alert" className="border border-red-200 bg-red-50 rounded-lg p-3 text-sm">
-          The station didn't accept it: {r.transferError} Press "Send to station" to try again; nothing is uploaded twice.
+          The station didn't accept it: {r.transferError.replace(/\.$/, "")}. Press "Send to station" to try again; nothing is uploaded twice.
         </p>
       )}
 

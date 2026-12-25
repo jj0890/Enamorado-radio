@@ -123,8 +123,8 @@ export default function EssayTemplate() {
 
           {/* Meta row */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-7 font-mono text-xs uppercase tracking-widest text-ink-faint">
-            <span>By {content.author}</span>
-            <span>·</span>
+            {content.author && <span>By {content.author}</span>}
+            {content.author && <span>·</span>}
             <time>{formattedDate}</time>
             {content.readingTime && (
               <>

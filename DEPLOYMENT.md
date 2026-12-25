@@ -39,6 +39,7 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
 | `PORT` | Listen port | No |
 | `TRUST_PROXY` | Number of reverse proxies in front of the app (usually `1`), so sign-in limits see each visitor's own address | Yes behind a proxy |
 | `AZURACAST_BASE_URL`, `AZURACAST_API_KEY`, `AZURACAST_STATION_ID`, `AZURACAST_STATION`, `AZURACAST_STATION_SLUG` | Station API | For radio features |
+| `AZ_STATION_TIMEZONE` | The station's time zone, used to put broadcasts on its timetable. Default `America/Chicago` | If the station is elsewhere |
 | `AZ_STREAM_URL` | Upstream MP3 stream the `/stream.mp3` proxy reads | Recommended |
 | `AZ_SFTP_HOST/PORT/USER/PASS`, `SFTP_HOST/PORT/USER/PASS` | Delivering uploads to AzuraCast | For uploads |
 | `CLOUDFLARE_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_URL` | Editorial image storage. **Required in production**, otherwise uploads return 503 | Yes for images |
@@ -58,8 +59,10 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
   On first boot the app creates one administrator from `ADMIN_USER`/`ADMIN_PASS` (in production it
   creates none if `ADMIN_PASS` is empty). Everyone else is invited from **Admin → Staff**.
 - **Upgrading an existing database:** run this before starting the new code, or nobody can sign in
-  and articles will not load. It creates missing tables and adds missing columns, in one transaction,
-  and never alters or drops anything. Back up first, or rehearse on a Neon branch.
+  and articles will not load. This is the supported way to upgrade. In one transaction it creates
+  missing tables, adds missing columns, and lifts "required" from columns the app now allows to be
+  empty. It never drops or renames anything and leaves existing rows as they are. Back up first, or
+  rehearse on a Neon branch.
   ```bash
   npm run db:upgrade -- --dry-run
   npm run db:upgrade
@@ -96,7 +99,7 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
 | Broadcast recordings | AzuraCast storage |
 
 Inside `FILES_DIR`: `uploads/` (served at `/uploads`), `public/` (artwork and avatars),
-`submissions/` (resident audio awaiting review, never served) and `incoming/` (scratch).
+`submissions/` (submitted recordings: served only to the host and producers, and to listeners through `/api/episodes/:id/audio` while an episode is published) and `incoming/` (scratch).
 
 **Hosting setup:** attach a persistent volume (the examples use `/data`), set `FILES_DIR=/data`, and
 give the app user write access. Folders are created on first upload. Size it for audio: one upload
@@ -126,6 +129,24 @@ could lock everyone out.
 **Notifications** appear in the app. To add email, call `setEmailSender(...)` from
 `server/notifications/inbox.ts` once at startup with a function that sends one message; accounts with
 an email address then receive a copy. No provider is configured and none is required.
+
+### Radio desk
+
+`/admin/radio` is where hosts and producers work. Give each person a **radio role** under
+**Admin → Staff**: a DJ submits recordings for their own programmes; a producer runs programmes,
+bookings, review, the station transfer and the archive. A radio role sits beside the newsroom role,
+and "None (radio only)" keeps someone out of the newsroom. **Editors do not approve radio unless they
+also hold the producer role.** Administrators can do both.
+
+A recording moves through: draft → sent for approval → approved → on the station timetable → confirmed
+aired → published. Each step is a person's action. A booked or scheduled broadcast is never marked as
+aired on its own. A live show's recording can be added after it has played.
+
+The transfer to AzuraCast (SFTP upload, playlist, timetable entry) has been tested against a simulated
+station only. Rehearse it with a short test file before relying on it.
+
+**On any test or staging copy, set `AZURACAST_BASE_URL` and `SFTP_HOST` deliberately.** Parts of the
+app fall back to the live station's address when they are empty.
 
 ## 6. External services
 

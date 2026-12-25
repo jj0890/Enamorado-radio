@@ -11,6 +11,8 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
     setupFiles: ["tests/support/noNetwork.ts"],
+    // Each database test file builds its own database, which is slow when several run at once
+    hookTimeout: 60_000,
     environment: "node",
   },
 });

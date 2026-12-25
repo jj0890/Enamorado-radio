@@ -382,7 +382,7 @@ export function registerRadioDesk(app: Express) {
       res.json(submissionView(updated, true));
     } catch (error) {
       if (error instanceof TransferBusy) throw new Refused(409, error.message);
-      throw new Refused(502, `The station didn't accept it: ${(error as Error).message} Nothing was marked as scheduled.`);
+      throw new Refused(502, `The station didn't accept it: ${(error as Error).message.replace(/\.$/, "")}. Nothing was marked as scheduled.`);
     }
   }));
 

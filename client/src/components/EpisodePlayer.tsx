@@ -261,7 +261,7 @@ export function EpisodePlayer({ episode }: EpisodePlayerProps) {
             
             {/* Episode Details */}
             <div className="flex-1 flex flex-col justify-center">
-              <h1 className="text-3xl md:text-4xl font-bold mb-2 font-mono">{episode.title}</h1>
+              <h1 className="text-3xl md:text-4xl font-bold mb-2 font-mono text-white">{episode.title}</h1>
               <p className="text-gray-400 text-lg mb-2 font-mono">{episode.hostName}</p>
               <p className="text-gray-500 text-sm mb-4 font-mono">
                 {[episode.seriesTitle, episode.duration > 0 && formatTime(episode.duration)].filter(Boolean).join(" • ")}

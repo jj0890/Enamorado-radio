@@ -134,8 +134,8 @@ PostgreSQL (Neon serverless)
    ```bash
    npm run db:push
    ```
-   A database that already has data: preview, then apply. This only creates and adds (see
-   [DEPLOYMENT.md](DEPLOYMENT.md)).
+   A database that already has data: back up, preview, then apply. It adds what is missing and
+   drops nothing (see [DEPLOYMENT.md](DEPLOYMENT.md)).
    ```bash
    npm run db:upgrade -- --dry-run
    npm run db:upgrade
