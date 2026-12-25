@@ -226,11 +226,12 @@ function Programmes({ desk, producer, onStart }: { desk?: Desk; producer: boolea
               {desk.people.map(person => (
                 <label key={person.id} className="flex items-center gap-1">
                   <input type="checkbox" disabled={busy} checked={p.hosts.some(h => h.id === person.id)}
-                    onChange={e => run(() => staffApi("PUT", `/api/studio/programmes/${p.id}/hosts`, {
-                      adminIds: e.target.checked
-                        ? [...p.hosts.filter(h => h.active).map(h => h.id), person.id]
-                        : p.hosts.filter(h => h.active && h.id !== person.id).map(h => h.id),
-                    }), "Hosts updated")} />
+                    onChange={e => {
+                      // Read the box now: by the time the request runs, the screen has reset it
+                      const others = p.hosts.filter(h => h.active && h.id !== person.id).map(h => h.id);
+                      const adminIds = e.target.checked ? [...others, person.id] : others;
+                      run(() => staffApi("PUT", `/api/studio/programmes/${p.id}/hosts`, { adminIds }), "Hosts updated");
+                    }} />
                   {person.name}
                 </label>
               ))}
