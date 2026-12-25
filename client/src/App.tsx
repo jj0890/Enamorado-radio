@@ -180,6 +180,7 @@ function AppContent() {
       <AnnouncementBar />
       <Router />
       <StickyRadioPlayer />
+      <Toaster />
     </div>
   );
 }
