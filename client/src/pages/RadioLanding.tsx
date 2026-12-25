@@ -33,7 +33,7 @@ interface ScheduleItem {
   hostName: string;
   scheduledAt: string;
   duration: number; // minutes
-  status: "aired" | "live" | "upcoming";
+  status: "aired" | "live" | "upcoming" | "past";
 }
 
 interface PublicResident {
@@ -178,7 +178,7 @@ export default function RadioLanding() {
     );
   }, [published, search, genre]);
 
-  const upcoming = schedule.filter(s => s.status !== "aired");
+  const upcoming = schedule.filter(s => s.status !== "aired" && s.status !== "past");
 
   const livePlaying = state.status === "playing" && (state.src ?? "").includes("/stream.mp3");
   const toggleLive = () => (livePlaying ? actions.pause() : actions.play("/stream.mp3"));

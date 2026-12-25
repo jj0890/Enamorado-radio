@@ -39,6 +39,10 @@ export const episodes = pgTable("episodes", {
   status: text("status").notNull().default("published"), // draft, published, featured
   isLive: boolean("is_live").default(false),
   isFeatured: boolean("is_featured").default(false),
+  showId: integer("show_id").references(() => shows.id), // programme it belongs to
+  hostId: integer("host_id"), // account credited; hostName stays if the account is deactivated
+  guests: text("guests").array(),
+  artworkCredit: text("artwork_credit"),
   viewCount: integer("view_count").default(0),
   createdAt: timestamp("created_at").defaultNow(),
 });
@@ -138,8 +142,12 @@ export const episodeSubmissions = pgTable("episode_submissions", {
   id: serial("id").primaryKey(),
   
   // Resident information
-  residentId: integer("resident_id").references(() => residents.id).notNull(),
-  residentName: text("resident_name").notNull(), // Denormalized for easy display
+  residentId: integer("resident_id").references(() => residents.id), // set for the resident login
+  residentName: text("resident_name").notNull(), // Host name as credited, kept if the account is removed
+  submittedBy: integer("submitted_by").references(() => admins.id), // set for staff-account DJs
+  showId: integer("show_id").references(() => shows.id),
+  broadcastDate: timestamp("broadcast_date"), // the date the host is making it for
+  format: text("format").notNull().default("prerecorded"), // prerecorded | live
   
   // Episode metadata
   title: text("title").notNull(),
@@ -151,17 +159,29 @@ export const episodeSubmissions = pgTable("episode_submissions", {
   tags: text("tags").array(), // ["house", "techno", "mix"]
   
   // Audio file information
-  audioFilePath: text("audio_file_path").notNull(), // Local file path to uploaded MP3
-  audioFileName: text("audio_file_name").notNull(),
-  audioFileSize: integer("audio_file_size").notNull(), // in bytes
+  audioFilePath: text("audio_file_path"), // empty until uploaded (live shows record afterwards)
+  audioFileName: text("audio_file_name"),
+  audioFileSize: integer("audio_file_size"), // in bytes
   duration: integer("duration"), // in seconds (can be extracted from MP3)
   
   // Artwork
   coverArtPath: text("cover_art_path"), // Path to uploaded cover art
   coverArtUrl: text("cover_art_url"), // URL if from external source
   
-  // Submission workflow
-  status: text("status").notNull().default("pending"), // pending, approved, rejected, scheduled, aired
+  // Credits and permissions
+  guests: text("guests").array(),
+  tracklist: jsonb("tracklist"), // [{ time, artist, title }]
+  artworkCredit: text("artwork_credit"),
+  rightsNotes: text("rights_notes"), // permissions for music, interviews and artwork
+  rightsConfirmed: boolean("rights_confirmed").notNull().default(false),
+
+  // Three separate facts: approved (status), played (airedAt), public (archiveEpisodeId)
+  status: text("status").notNull().default("pending"), // draft, pending, changes-requested, approved, rejected, scheduled, aired
+  feedback: text("feedback"), // what the producer asked to change
+  airedConfirmedBy: text("aired_confirmed_by"),
+  transferError: text("transfer_error"),
+  azuracastMediaPath: text("azuracast_media_path"),
+  archiveEpisodeId: integer("archive_episode_id"),
   submittedAt: timestamp("submitted_at").defaultNow(),
   reviewedAt: timestamp("reviewed_at"),
   reviewedBy: text("reviewed_by"), // Admin username
@@ -233,6 +253,9 @@ export const schedule = pgTable("schedule", {
   duration: integer("duration").notNull(), // in minutes
   episodeId: integer("episode_id").references(() => episodes.id),
   residentId: integer("resident_id").references(() => residents.id), // Link to resident DJ
+  showId: integer("show_id").references(() => shows.id),
+  submissionId: integer("submission_id"), // the recording or programme notes for this slot
+  format: text("format").default("prerecorded"), // prerecorded | live
   isLive: boolean("is_live").default(false),
   isRecurring: boolean("is_recurring").default(false),
   recurrencePattern: text("recurrence_pattern"), // "weekly", "monthly", etc.
@@ -295,7 +318,8 @@ export const admins = pgTable("admins", {
   id: serial("id").primaryKey(),
   username: text("username").notNull().unique(),
   password: text("password").notNull(),
-  role: text("role").notNull().default("admin"), // viewer, contributor, editor, admin
+  role: text("role").notNull().default("admin"), // editorial access: viewer, contributor, editor, admin
+  radioRole: text("radio_role"), // producer | dj, held alongside the editorial role
   createdAt: timestamp("created_at").defaultNow(),
   // Public identity, shown with bylines
   displayName: text("display_name"),
@@ -1302,5 +1326,13 @@ export const staffNotifications = pgTable("staff_notifications", {
   link: text("link"),
   readAt: timestamp("read_at"),
   emailedAt: timestamp("emailed_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Which accounts host which programme
+export const showHosts = pgTable("show_hosts", {
+  id: serial("id").primaryKey(),
+  showId: integer("show_id").notNull().references(() => shows.id),
+  adminId: integer("admin_id").notNull().references(() => admins.id),
   createdAt: timestamp("created_at").defaultNow(),
 });

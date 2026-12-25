@@ -51,7 +51,20 @@ import { ensureContributor, backfillContributorsFromFileStorage } from "./auto-p
 import { getOEmbedThumbSafe } from './lib/oembed';
 import { rescanLibrary } from './azuracastHelpers';
 import { serializeMix } from './lib/serializeMix';
+import { isProducer, requireProducer } from "./radio/access";
+import { registerRadioDesk, submissionView } from "./radio/routes";
+import { sendToStation, TransferBusy } from "./radio/transfer";
+import { currentAccount } from "./adminAuth";
+import { notify } from "./notifications/inbox";
+import { db } from "./db";
 import { publicFilesDir, submissionsDir, uploadsDir } from "./filePaths";
+
+/** Where a booked time stands by the clock alone. Whether it played is a separate, human, fact. */
+function timetableStatus(startsAt: Date | string, minutes: number) {
+  const start = new Date(startsAt).getTime();
+  if (start > Date.now()) return 'upcoming';
+  return start + minutes * 60_000 > Date.now() ? 'live' : 'past';
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   const httpServer = createServer(app);
@@ -219,7 +232,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get all residents (admin only)
-  app.get('/api/admin/residents', requireAdmin, async (req, res) => {
+  app.get('/api/admin/residents', requireRole('admin'), async (req, res) => {
     try {
       const residents = await storage.getResidents({});
       res.json(residents);
@@ -886,7 +899,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Upload episode to AzuraCast
-  app.post("/api/admin/episode/upload", requireRole('editor'), upload.fields([
+  registerRadioDesk(app);
+
+  app.post("/api/admin/episode/upload", requireProducer, upload.fields([
     { name: 'audioFile', maxCount: 1 },
     { name: 'artworkFile', maxCount: 1 }
   ]), async (req, res) => {
@@ -1063,7 +1078,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Retry episode upload to AzuraCast
-  app.post("/api/admin/episode/:id/retry", requireRole('editor'), async (req, res) => {
+  app.post("/api/admin/episode/:id/retry", requireProducer, async (req, res) => {
     try {
       const episodeId = parseInt(req.params.id);
       const episode = await storage.getEpisodeById(episodeId);
@@ -1096,7 +1111,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Schedule episode for specific air time
-  app.post("/api/admin/episode/:id/schedule", requireRole('editor'), async (req, res) => {
+  app.post("/api/admin/episode/:id/schedule", requireProducer, async (req, res) => {
     try {
       const episodeId = parseInt(req.params.id);
       const { startTime, duration = 3600 } = req.body;
@@ -1213,6 +1228,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         audioFileSize,
       });
 
+      await notify(db, {
+        to: "producers", type: "review", link: "/admin/radio",
+        message: `${sanitizedData.residentName} sent "${sanitizedData.title}" for approval`,
+      });
+
       // Broadcast to admins that new submission arrived
       broadcast({
         type: 'newEpisodeSubmission',
@@ -1245,14 +1265,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         status: z.enum(['pending', 'approved', 'rejected', 'scheduled', 'aired']).optional(),
       });
 
-      const { residentId, status } = querySchema.parse(req.query);
+      const { status } = querySchema.parse(req.query);
 
+      // Whose submissions comes from the signed-in resident, never from the address
       const submissions = await storage.getEpisodeSubmissions({
-        residentId,
+        residentId: (req as any).resident.residentId,
         status
       });
 
-      res.json(submissions);
+      res.json(submissions.map(s => submissionView(s, false)));
     } catch (error) {
       console.error('Error fetching resident episodes:', error);
       res.status(500).json({ error: 'Failed to fetch episodes' });
@@ -1260,7 +1281,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get all episode submissions for admin review
-  app.get("/api/admin/episode-submissions", requireAdmin, async (req, res) => {
+  app.get("/api/admin/episode-submissions", requireProducer, async (req, res) => {
     try {
       // Validate query params
       const querySchema = z.object({
@@ -1283,7 +1304,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get single episode submission by ID
-  app.get("/api/admin/episode-submissions/:id", requireAdmin, async (req, res) => {
+  app.get("/api/admin/episode-submissions/:id", requireProducer, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const submission = await storage.getEpisodeSubmissionById(id);
@@ -1300,7 +1321,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update episode submission (approve, reject, request changes)
-  app.patch("/api/admin/episode-submissions/:id", requireRole('editor'), async (req, res) => {
+  app.patch("/api/admin/episode-submissions/:id", requireProducer, async (req, res) => {
     try {
       // Validate ID from URL params
       const id = z.coerce.number().int().positive().parse(req.params.id);
@@ -1320,19 +1341,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: 'Episode submission not found' });
       }
 
-      // Get reviewedBy from session (admin user) - don't trust request body
-      const reviewedBy = (req as any).session?.user || 'admin';
+      const reviewedBy = (req as any).admin.user;
+      const { status } = validatedData;
 
-      // Build update object with sanitized inputs
+      // Only what was sent changes, so marking a show aired keeps its air date
       const updates: Partial<typeof submission> = {
-        status: validatedData.status,
+        status,
         reviewedAt: new Date(),
-        reviewedBy: sanitizeText(reviewedBy),
-        adminNotes: validatedData.adminNotes ? sanitizeText(validatedData.adminNotes) : null,
-        rejectionReason: validatedData.status === 'rejected' && validatedData.rejectionReason 
-          ? sanitizeText(validatedData.rejectionReason) 
+        reviewedBy,
+        rejectionReason: status === 'rejected' && validatedData.rejectionReason
+          ? sanitizeText(validatedData.rejectionReason)
           : null,
-        scheduledAirDate: validatedData.scheduledAirDate ? new Date(validatedData.scheduledAirDate) : null,
+        ...(validatedData.adminNotes !== undefined && { adminNotes: sanitizeText(validatedData.adminNotes) }),
+        ...(validatedData.scheduledAirDate && { scheduledAirDate: new Date(validatedData.scheduledAirDate) }),
+        ...(status === 'aired' && { airedAt: submission.airedAt ?? submission.scheduledAirDate ?? new Date(), airedConfirmedBy: reviewedBy }),
       };
 
       const updated = await storage.updateEpisodeSubmission(id, updates);
@@ -1361,7 +1383,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Schedule episode submission with AzuraCast integration
-  app.post("/api/admin/episode-submissions/:id/schedule-azuracast", requireRole('editor'), async (req, res) => {
+  app.post("/api/admin/episode-submissions/:id/schedule-azuracast", requireProducer, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const { scheduledAirDate } = req.body;
@@ -1388,75 +1410,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: 'Only approved episodes can be scheduled' });
       }
 
-      // Step 1: Upload to AzuraCast via SFTP
-      console.log(`📤 Uploading episode submission ${id} to AzuraCast...`);
-      const uploadResult = await azuraCastManager.uploadEpisode(id, submission.audioFilePath, {
-        title: submission.title,
-        showSlug: submission.seriesTitle || submission.residentName.toLowerCase().replace(/\s+/g, '-'),
-        artist: submission.residentName,
-        album: submission.seriesTitle || 'Episode Submissions'
-      });
-
-      if (!uploadResult.success) {
-        return res.status(500).json({
-          error: 'Failed to upload to AzuraCast',
-          details: uploadResult.error
+      let updated;
+      try {
+        updated = await sendToStation(submission, airDate, submission.duration || 3600);
+      } catch (error) {
+        return res.status(error instanceof TransferBusy ? 409 : 502).json({
+          error: 'The station did not accept the episode. Trying again will not upload it twice.',
+          details: (error as Error).message
         });
       }
-
-      // Step 2: Ensure playlist exists for the resident
-      const playlistResult = await azuraCastManager.ensurePlaylist(
-        submission.residentName.toLowerCase().replace(/\s+/g, '-'),
-        `${submission.residentName} Episodes`
-      );
-
-      if (!playlistResult.playlistId) {
-        return res.status(500).json({
-          error: 'Failed to create/find AzuraCast playlist',
-          details: playlistResult.error
-        });
-      }
-
-      // Step 3: Add uploaded file to playlist
-      console.log(`📋 Adding file to playlist ${playlistResult.playlistId}...`);
-      const addToPlaylistResult = await azuraCastManager.addToPlaylist(
-        playlistResult.playlistId,
-        uploadResult.azuraFilePath!
-      );
-
-      if (!addToPlaylistResult.success) {
-        return res.status(500).json({
-          error: 'Failed to add episode to AzuraCast playlist',
-          details: addToPlaylistResult.error
-        });
-      }
-
-      // Step 4: Schedule the episode in AzuraCast
-      const duration = submission.duration || 3600; // Default 1 hour
-
-      const scheduleResult = await azuraCastManager.scheduleEpisode(
-        playlistResult.playlistId,
-        airDate,
-        duration
-      );
-
-      if (!scheduleResult.success) {
-        return res.status(500).json({
-          error: 'Failed to schedule in AzuraCast',
-          details: scheduleResult.error
-        });
-      }
-
-      // Step 5: Update database (convert dates to ISO strings for JSON persistence)
-      const updated = await storage.updateEpisodeSubmission(id, {
-        status: 'scheduled',
-        scheduledAirDate: airDate.toISOString(),
-        uploadedToAzuracastAt: new Date().toISOString(),
-        azuracastFileId: uploadResult.azuraFilePath,
-        azuracastPlaylistId: playlistResult.playlistId,
-        reviewedAt: new Date().toISOString(),
-        reviewedBy: (req as any).session?.user || 'admin'
-      } as any);
 
       broadcast({
         type: 'episodeSubmissionScheduled',
@@ -1481,7 +1443,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete episode submission
-  app.delete("/api/admin/episode-submissions/:id", requireRole('editor'), async (req, res) => {
+  app.delete("/api/admin/episode-submissions/:id", requireProducer, async (req, res) => {
     try {
       // Validate ID from URL params
       const id = z.coerce.number().int().positive().parse(req.params.id);
@@ -1567,7 +1529,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         genre: genre as string,
         limit: limit ? parseInt(limit as string) : undefined
       });
-      res.json(episodes);
+      const account = await currentAccount(req);
+      const seesDrafts = !!account && isProducer(account);
+      res.json(seesDrafts ? episodes : episodes.filter(e => e.status === 'published' || e.status === 'featured'));
     } catch (error) {
       console.error('Error fetching episodes:', error);
       res.status(500).json({ error: 'Failed to fetch episodes' });
@@ -1577,7 +1541,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/episodes/:id", async (req, res) => {
     try {
       const episode = await storage.getEpisodeById(parseInt(req.params.id));
-      if (!episode) {
+      const account = episode && await currentAccount(req);
+      if (!episode || (!['published', 'featured'].includes(episode.status) && !(account && isProducer(account)))) {
         return res.status(404).json({ error: 'Episode not found' });
       }
       res.json(episode);
@@ -1587,7 +1552,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/episodes", requireRole('editor'), async (req, res) => {
+  app.post("/api/episodes", requireProducer, async (req, res) => {
     try {
       const validatedData = insertEpisodeSchema.parse(req.body);
       const episode = await storage.createEpisode(validatedData);
@@ -2291,20 +2256,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
         description: ep.description || '',
         scheduledAt: ep.scheduledAirDate,
         duration: ep.duration ? Math.floor(ep.duration / 60) : 60, // Convert to minutes
-        status: ep.status === 'aired' ? 'aired' : (new Date(ep.scheduledAirDate!) <= new Date() ? 'live' : 'upcoming'),
+        status: ep.status === 'aired' ? 'aired' : timetableStatus(ep.scheduledAirDate!, ep.duration ? ep.duration / 60 : 60),
         artworkUrl: null, // No artwork for episodes yet
         isRecurring: false,
         recurrencePattern: null
       }));
       
-      res.json(schedule);
+      // Booked broadcasts with no recording on the station yet (live shows, and slots to be filled)
+      const shown = new Set(scheduledEpisodes.map(ep => ep.id));
+      const booked = (await storage.getSchedule())
+        .filter(s => s.status === 'scheduled' && !(s.submissionId && shown.has(s.submissionId)))
+        .filter(s => new Date(s.scheduledAt).getTime() + s.duration * 60_000 > Date.now())
+        .filter(s => upcoming !== 'true' || new Date(s.scheduledAt) > new Date())
+        .map(s => ({
+          id: -s.id, title: s.title, hostName: s.hostName, description: s.description || '',
+          scheduledAt: s.scheduledAt, duration: s.duration, status: timetableStatus(s.scheduledAt, s.duration),
+          artworkUrl: s.artworkUrl, isRecurring: !!s.isRecurring, recurrencePattern: s.recurrencePattern,
+        }));
+
+      res.json([...schedule, ...booked].sort((a, b) => new Date(a.scheduledAt!).getTime() - new Date(b.scheduledAt!).getTime()));
     } catch (error) {
       console.error('Error fetching schedule:', error);
       res.status(500).json({ error: 'Failed to fetch schedule' });
     }
   });
 
-  app.post("/api/schedule", requireRole('editor'), async (req, res) => {
+  app.post("/api/schedule", requireProducer, async (req, res) => {
     try {
       const validatedData = insertScheduleSchema.parse(req.body);
       const scheduleItem = await storage.createScheduleItem(validatedData);
@@ -2319,7 +2296,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // AZURACAST INTEGRATION API
   // =================
 
-  app.get("/api/azuracast/test", async (req, res) => {
+  app.get("/api/azuracast/test", requireProducer, async (req, res) => {
     try {
       const result = await azuracastService.testConnection();
       res.json(result);
@@ -2339,7 +2316,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
 
   // Serve downloaded audio files from temp directory
-  app.get("/api/azuracast/downloaded-files", async (req, res) => {
+  app.get("/api/azuracast/downloaded-files", requireProducer, async (req, res) => {
     try {
       const fs = await import('fs/promises');
       const path = await import('path');
@@ -2381,7 +2358,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Serve individual downloaded audio files
-  app.get("/api/azuracast/download-file/:filename", async (req, res) => {
+  app.get("/api/azuracast/download-file/:filename", requireProducer, async (req, res) => {
     try {
       const path = await import('path');
       const fs = await import('fs');
@@ -2691,7 +2668,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // =================
 
   // Test AzuraCast connection
-  app.get('/api/azuracast/test', async (req, res) => {
+  app.get('/api/azuracast/test', requireProducer, async (req, res) => {
     try {
       // Test connection by getting now playing
       const nowPlaying = await azuracastService.getNowPlaying();
@@ -2796,7 +2773,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // List files ready for AzuraCast upload
-  app.get('/api/azuracast/ready-files', (req, res) => {
+  app.get('/api/azuracast/ready-files', requireProducer, (req, res) => {
     try {
       const readyFiles = audioProcessor.listReadyFiles();
       res.json({ 

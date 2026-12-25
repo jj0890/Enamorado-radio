@@ -13,6 +13,7 @@ export interface StaffSession {
   id: number;
   user: string;
   role: string;
+  radioRole: string | null;
   displayName: string;
 }
 
@@ -89,7 +90,7 @@ export async function currentAccount(req: Request): Promise<StaffSession | null>
   const account = await storage.getAdminByUsername(session.user);
   if (!account || account.active === false || (session.v ?? 0) !== (account.sessionVersion ?? 0)) return null;
 
-  return { id: account.id, user: account.username, role: account.role, displayName: account.displayName || account.username };
+  return { id: account.id, user: account.username, role: account.role, radioRole: account.radioRole ?? null, displayName: account.displayName || account.username };
 }
 
 export function setSessionCookie(res: Response, account: Pick<Admin, 'username' | 'role' | 'sessionVersion'>) {
@@ -161,7 +162,7 @@ export async function checkAuth(req: Request, res: Response) {
     return res.json({ authenticated: false });
   }
 
-  res.json({ authenticated: true, user: account.user, role: account.role, displayName: account.displayName });
+  res.json({ authenticated: true, user: account.user, role: account.role, radioRole: account.radioRole, displayName: account.displayName });
 }
 
 // Whoami endpoint — returns { isAdmin, role } shape expected by magazine admin pages
@@ -177,6 +178,7 @@ export async function whoamiHandler(req: Request, res: Response) {
     isAdmin: account.role === 'admin',
     id: account.id,
     role: account.role,
+    radioRole: account.radioRole,
     user: account.user,
     displayName: account.displayName,
   });

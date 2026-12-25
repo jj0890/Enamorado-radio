@@ -1,6 +1,7 @@
 /**
  * Adds what the code expects and an existing database lacks: missing tables and missing columns.
- * It never alters, renames or drops anything.
+ * The one change it makes to an existing column is lifting "required" where the code now allows
+ * it to be empty. It never renames, retypes or drops anything, and no stored value changes.
  */
 import { createRequire } from "module";
 import { is } from "drizzle-orm";
@@ -15,8 +16,10 @@ export async function planUpgrade(query: Query): Promise<string[]> {
   const all: string[] = await generateMigration(generateDrizzleJson({}), generateDrizzleJson(schema));
 
   const have = new Map<string, Set<string>>();
-  const found = await query("select table_name, column_name from information_schema.columns where table_schema = 'public'");
+  const required = new Set<string>();
+  const found = await query("select table_name, column_name, is_nullable from information_schema.columns where table_schema = 'public'");
   for (const r of found.rows) {
+    if (r.is_nullable === "NO") required.add(`${r.table_name}.${r.column_name}`);
     if (!have.has(r.table_name)) have.set(r.table_name, new Set());
     have.get(r.table_name)!.add(r.column_name);
   }
@@ -37,6 +40,12 @@ export async function planUpgrade(query: Query): Promise<string[]> {
       creates.push(create);
       constraints.push(...all.filter(about));
       continue;
+    }
+
+    for (const column of wanted) {
+      if (!column.notNull && !column.primary && required.has(`${name}.${column.name}`)) {
+        columns.push(`ALTER TABLE "${name}" ALTER COLUMN "${column.name}" DROP NOT NULL;`);
+      }
     }
 
     const lines = create.split("\n").map(l => l.trim().replace(/,$/, ""));

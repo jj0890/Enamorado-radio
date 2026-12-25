@@ -300,6 +300,7 @@ export class FileStorage implements IStorage {
     const newEpisode: Episode = {
       ...episode,
       id: this.nextId++,
+      showId: episode.showId ?? null, hostId: episode.hostId ?? null, guests: episode.guests ?? null, artworkCredit: episode.artworkCredit ?? null,
       viewCount: 0,
       airDate: new Date(),
       createdAt: new Date(),
@@ -859,6 +860,12 @@ export class FileStorage implements IStorage {
   async createEpisodeSubmission(submission: InsertEpisodeSubmission): Promise<EpisodeSubmission> {
     const newSubmission: EpisodeSubmission = {
       ...submission,
+      residentId: submission.residentId ?? null, submittedBy: submission.submittedBy ?? null, showId: submission.showId ?? null,
+      broadcastDate: submission.broadcastDate ?? null, format: submission.format ?? "prerecorded",
+      audioFilePath: submission.audioFilePath ?? null, audioFileName: submission.audioFileName ?? null, audioFileSize: submission.audioFileSize ?? null,
+      guests: submission.guests ?? null, tracklist: submission.tracklist ?? null, artworkCredit: submission.artworkCredit ?? null,
+      rightsNotes: submission.rightsNotes ?? null, rightsConfirmed: submission.rightsConfirmed ?? false,
+      feedback: null, airedConfirmedBy: null, transferError: null, azuracastMediaPath: null, archiveEpisodeId: null,
       id: this.nextId++,
       status: 'pending',
       submittedAt: new Date(),
@@ -949,6 +956,7 @@ export class FileStorage implements IStorage {
     const newSchedule: Schedule = {
       ...schedule,
       id: this.nextId++,
+      showId: schedule.showId ?? null, submissionId: schedule.submissionId ?? null, format: schedule.format ?? "prerecorded",
       createdAt: new Date(),
       description: schedule.description || null,
       artworkUrl: schedule.artworkUrl || null,
@@ -1225,6 +1233,7 @@ export class FileStorage implements IStorage {
     const newAdmin: Admin = {
       ...admin,
       id: this.nextId++,
+      radioRole: admin.radioRole ?? null,
       createdAt: new Date(),
       role: admin.role || 'admin',
       displayName: admin.displayName ?? null,

@@ -41,9 +41,11 @@ export class AzuraCastManager {
     showSlug: string;
     artist?: string;
     album?: string;
+    fileName?: string; // a fixed name makes a retried upload overwrite instead of duplicating
   }): Promise<{ 
     success: boolean; 
     azuraFilePath?: string; 
+    mediaPath?: string; // the same file as AzuraCast's library names it
     error?: string;
     errorType?: 'sftp_connection' | 'sftp_auth' | 'sftp_upload' | 'rescan' | 'network' | 'unknown';
     stage?: 'connecting' | 'uploading' | 'rescanning' | 'completed';
@@ -55,7 +57,7 @@ export class AzuraCastManager {
       console.log(`🚀 Starting upload for episode ${episodeId}`);
       
       // Generate AzuraCast file path - use station SLUG for SFTP paths, not numeric ID
-      const fileName = `${metadata.showSlug}-${Date.now()}.mp3`;
+      const fileName = metadata.fileName ?? `${metadata.showSlug}-${Date.now()}.mp3`;
       const remotePath = `/var/azuracast/stations/${this.stationSlug}/media/Shows/${metadata.showSlug}/${fileName}`;
       
       // SFTP Upload - Connection Stage
@@ -115,6 +117,7 @@ export class AzuraCastManager {
       return {
         success: true,
         azuraFilePath: remotePath,
+        mediaPath: `Shows/${metadata.showSlug}/${fileName}`,
         stage: 'completed'
       };
       
@@ -188,7 +191,7 @@ export class AzuraCastManager {
   /**
    * Create or get playlist for a show
    */
-  async ensurePlaylist(showSlug: string, showTitle: string): Promise<{ playlistId?: string; error?: string }> {
+  async ensurePlaylist(showSlug: string, showTitle: string, exactName = false): Promise<{ playlistId?: string; error?: string }> {
     try {
       // First, try to get existing playlists
       const response = await fetch(`${this.baseUrl}/api/station/${this.stationId}/playlists`, {
@@ -222,7 +225,7 @@ export class AzuraCastManager {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          name: `${showTitle} Reruns`,
+          name: exactName ? showTitle : `${showTitle} Reruns`,
           description: `Reruns and episodes from ${showTitle}`,
           is_enabled: true,
           type: 'standard'
@@ -247,95 +250,57 @@ export class AzuraCastManager {
   }
 
   /**
-   * Add episode to playlist
+   * Add an uploaded file to a playlist. AzuraCast names files relative to the station's
+   * media folder and imports uploads on its own schedule, so "not there yet" can be retried.
    */
   async addToPlaylist(playlistId: string, filePath: string): Promise<{ success: boolean; error?: string }> {
     try {
-      // Get media files to find the file ID
-      const filesResponse = await fetch(`${this.baseUrl}/api/station/${this.stationId}/files`, {
-        headers: {
-          'X-API-Key': this.apiKey,
-          'Accept': 'application/json'
-        }
-      });
-      
-      if (!filesResponse.ok) {
-        throw new Error(`Failed to get files: HTTP ${filesResponse.status}`);
+      const mediaPath = filePath.replace(/^.*\/media\//, '');
+      const listed = await this.api('GET', 'files');
+      if (!(await listed.json()).some((f: any) => f.path === mediaPath)) {
+        return { success: false, error: "AzuraCast hasn't imported the file yet. Try again in a few minutes." };
       }
-      
-      const files = await filesResponse.json();
-      const targetFile = files.find((f: any) => f.path === filePath);
-      
-      if (!targetFile) {
-        return {
-          success: false,
-          error: `File not found in AzuraCast media: ${filePath}`
-        };
-      }
-      
-      // Add to playlist
-      const addResponse = await fetch(`${this.baseUrl}/api/station/${this.stationId}/playlist/${playlistId}/files`, {
-        method: 'POST',
-        headers: {
-          'X-API-Key': this.apiKey,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          files: [{ id: targetFile.id }]
-        })
-      });
-      
-      if (!addResponse.ok) {
-        throw new Error(`Failed to add to playlist: HTTP ${addResponse.status}`);
-      }
-      
-      console.log(`✅ Added file to playlist ${playlistId}`);
+      await this.api('PUT', 'files/batch', { do: 'playlist', files: [mediaPath], dirs: [], playlists: [Number(playlistId)] });
       return { success: true };
-      
     } catch (error) {
       console.error(`❌ Failed to add to playlist:`, error);
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown playlist add error'
-      };
+      return { success: false, error: error instanceof Error ? error.message : 'Unknown playlist add error' };
     }
   }
 
   /**
-   * Schedule episode for specific air time
+   * Set when a playlist plays, in the station's own time zone. Replaces the playlist's
+   * schedule, so sending the same time twice leaves one entry.
    */
   async scheduleEpisode(playlistId: string, startTime: Date, duration: number = 3600): Promise<{ success: boolean; error?: string }> {
     try {
-      const response = await fetch(`${this.baseUrl}/api/station/${this.stationId}/schedule`, {
-        method: 'POST',
-        headers: {
-          'X-API-Key': this.apiKey,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          name: `Scheduled Episode`,
-          playlist_id: playlistId,
-          start_time: startTime.toISOString(),
-          end_time: new Date(startTime.getTime() + duration * 1000).toISOString(),
-          days: [startTime.getDay()], // Day of week
-          is_enabled: true
-        })
+      const at = (date: Date) => {
+        const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+          timeZone: process.env.AZ_STATION_TIMEZONE || 'America/Chicago',
+          year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+        }).formatToParts(date).map(p => [p.type, p.value]));
+        return { date: `${parts.year}-${parts.month}-${parts.day}`, time: Number(parts.hour) * 100 + Number(parts.minute) };
+      };
+      const start = at(startTime);
+      const end = at(new Date(startTime.getTime() + duration * 1000));
+      await this.api('PUT', `playlist/${playlistId}`, {
+        schedule_items: [{ start_time: start.time, end_time: end.time, start_date: start.date, end_date: end.date, days: [], loop_once: true }],
       });
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-      }
-      
-      console.log(`✅ Episode scheduled for ${startTime.toISOString()}`);
       return { success: true };
-      
     } catch (error) {
       console.error(`❌ Scheduling failed:`, error);
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown scheduling error'
-      };
+      return { success: false, error: error instanceof Error ? error.message : 'Unknown scheduling error' };
     }
+  }
+
+  private async api(method: string, route: string, body?: unknown) {
+    const response = await fetch(`${this.baseUrl}/api/station/${this.stationId}/${route}`, {
+      method,
+      headers: { 'X-API-Key': this.apiKey, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(`AzuraCast answered ${response.status} to ${method} ${route}`);
+    return response;
   }
 
   /**

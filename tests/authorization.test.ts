@@ -23,6 +23,10 @@ vi.mock("../server/backupManager", () => ({ backupManager: {} }));
 
 type Role = "viewer" | "contributor" | "editor" | "admin";
 const ROLES: Role[] = ["viewer", "contributor", "editor", "admin"];
+// Radio permissions sit beside the editorial role; these two have no editorial access
+const RADIO_ONLY = ["producer", "dj"] as const;
+type Who = Role | (typeof RADIO_ONLY)[number];
+const EVERYONE: Who[] = [...ROLES, ...RADIO_ONLY];
 
 // Every write route that needs a staff login, with the lowest role allowed.
 // A new write route must be added here or to PUBLIC_WRITES.
@@ -118,12 +122,6 @@ const EDITOR_WRITES = `
   patch  /api/admin/albums/year-end-lists/:slug/items/:itemId
   delete /api/admin/albums/year-end-lists/:slug/items/:itemId
   post   /api/admin/albums/year-end-lists/:slug/publish
-  patch  /api/admin/episode-submissions/:id
-  post   /api/admin/episode-submissions/:id/schedule-azuracast
-  delete /api/admin/episode-submissions/:id
-  post   /api/admin/episode/upload
-  post   /api/admin/episode/:id/retry
-  post   /api/admin/episode/:id/schedule
   post   /api/admin/mixes/:id/approve
   post   /api/admin/mixes/:id/feature
   put    /api/admin/mixes/:id/feature
@@ -134,9 +132,7 @@ const EDITOR_WRITES = `
   delete /api/submissions/:id
   post   /api/admin/route-to-azuracast
   patch  /api/resident-applications/:id/status
-  post   /api/episodes
   post   /api/guides
-  post   /api/schedule
   patch  /api/editorial/projects/:id/schedule
   post   /api/editorial/projects/from-submission/:submissionId
   delete /api/editorial/media/:id
@@ -152,6 +148,38 @@ const EDITOR_WRITES = `
   post   /api/magazine/upload-image
   post   /api/issues
   patch  /api/issues/:id
+`;
+
+// Programming: administrators and radio producers, not editors
+const PRODUCER_WRITES = `
+  patch  /api/admin/episode-submissions/:id
+  post   /api/admin/episode-submissions/:id/schedule-azuracast
+  delete /api/admin/episode-submissions/:id
+  post   /api/admin/episode/upload
+  post   /api/admin/episode/:id/retry
+  post   /api/admin/episode/:id/schedule
+  post   /api/episodes
+  post   /api/schedule
+  post   /api/studio/programmes
+  put    /api/studio/programmes/:id/hosts
+  post   /api/studio/slots
+  delete /api/studio/slots/:id
+  post   /api/studio/submissions/:id/review
+  post   /api/studio/submissions/:id/schedule
+  post   /api/studio/submissions/:id/confirm-aired
+  post   /api/studio/submissions/:id/did-not-air
+  post   /api/studio/submissions/:id/publish
+  post   /api/studio/submissions/:id/unpublish
+`;
+
+// Producers and DJs; which programme a DJ may touch is checked in the handler (see radio tests)
+const RADIO_WRITES = `
+  patch  /api/studio/programmes/:id
+  post   /api/studio/submissions
+  patch  /api/studio/submissions/:id
+  post   /api/studio/submissions/:id/audio
+  post   /api/studio/submissions/:id/artwork
+  post   /api/studio/submissions/:id/submit
 `;
 
 // Open to every working account. Ownership is checked in the handler (see editorialRoutes and staffWorkflow tests)
@@ -204,15 +232,18 @@ const CHECKED_IN_HANDLER = ["delete /api/editorial/projects/:id"];
 const list = (block: string) =>
   block.trim().split("\n").map(line => line.trim().split(/\s+/).join(" "));
 
-const staffWrites: [string, Role][] = [
-  ...list(ADMIN_WRITES).map(route => [route, "admin"] as [string, Role]),
-  ...list(EDITOR_WRITES).map(route => [route, "editor"] as [string, Role]),
-  ...list(CONTRIBUTOR_WRITES).map(route => [route, "contributor"] as [string, Role]),
-  ...list(OWN_ACCOUNT_WRITES).map(route => [route, "viewer"] as [string, Role]),
+const from = (minimum: Role): Who[] => ROLES.slice(ROLES.indexOf(minimum));
+const staffWrites: [string, Who[]][] = [
+  ...list(ADMIN_WRITES).map(route => [route, from("admin")] as [string, Who[]]),
+  ...list(EDITOR_WRITES).map(route => [route, from("editor")] as [string, Who[]]),
+  ...list(CONTRIBUTOR_WRITES).map(route => [route, from("contributor")] as [string, Who[]]),
+  ...list(OWN_ACCOUNT_WRITES).map(route => [route, EVERYONE] as [string, Who[]]),
+  ...list(PRODUCER_WRITES).map(route => [route, ["admin", "producer"]] as [string, Who[]]),
+  ...list(RADIO_WRITES).map(route => [route, ["admin", "producer", "dj"]] as [string, Who[]]),
 ];
 
 let app: express.Express;
-const cookies = {} as Record<Role, string>;
+const cookies = {} as Record<Who, string>;
 
 beforeAll(async () => {
   app = express();
@@ -225,8 +256,9 @@ beforeAll(async () => {
   const server = http.createServer(app);
   await new Promise<void>(r => server.listen(0, "127.0.0.1", () => r()));
   const { port } = server.address() as AddressInfo;
-  for (const role of ROLES) {
-    const account = { username: `test-${role}-${randomUUID()}`, password: randomUUID(), role };
+  for (const who of EVERYONE) {
+    const radioRole = (RADIO_ONLY as readonly string[]).includes(who) ? who : null;
+    const account = { username: `test-${who}-${randomUUID()}`, password: randomUUID(), role: radioRole ? "viewer" : who, radioRole };
     h.accounts.set(account.username, account);
     const res = await fetch(`http://127.0.0.1:${port}/api/admin/login`, {
       method: "POST",
@@ -234,7 +266,7 @@ beforeAll(async () => {
       body: JSON.stringify(account),
     });
     expect(res.status).toBe(200);
-    cookies[role] = decodeURIComponent(res.headers.get("set-cookie")!.match(/radio_admin=([^;]+)/)![1]);
+    cookies[who] = decodeURIComponent(res.headers.get("set-cookie")!.match(/radio_admin=([^;]+)/)![1]);
   }
   await new Promise(r => server.close(r));
 }, 60_000);
@@ -295,14 +327,14 @@ describe("write routes", () => {
     }
   });
 
-  it.each(ROLES)("allow a %s only what that role covers", async (role) => {
-    const level = (r: Role) => ROLES.indexOf(r);
-    for (const [route, minimum] of staffWrites) {
-      // These two admit editors at the middleware and are tested over HTTP below
-      const required = CHECKED_IN_HANDLER.includes(route) ? "editor" : minimum;
-      for (const handle of registrations(route)) {
-        expect(await guard(handle, cookies[role]), `${role}: ${route}`)
-          .toBe(level(role) >= level(required) ? "allowed" : 403);
+  it.each(EVERYONE)("allow a %s only what that role covers", async (who) => {
+    for (const [route, allowed] of staffWrites) {
+      const handles = registrations(route);
+      expect(handles.length, route).toBeGreaterThan(0);
+      for (const handle of handles) {
+        // Deleting passes the door for editors and is refused inside (next test)
+        const expected = allowed.includes(who) || (who === "editor" && CHECKED_IN_HANDLER.includes(route)) ? "allowed" : 403;
+        expect(await guard(handle, cookies[who]), `${who}: ${route}`).toBe(expected);
       }
     }
   });
@@ -320,6 +352,20 @@ describe("write routes", () => {
       expect(res.status, route).toBe(403);
     }
     await new Promise(r => server.close(r));
+  });
+
+  it("keep station reads to producers", async () => {
+    const reads = ["/api/admin/episode-submissions", "/api/admin/episode-submissions/:id", "/api/azuracast/test",
+      "/api/azuracast/ready-files", "/api/azuracast/downloaded-files", "/api/azuracast/download-file/:filename"];
+    for (const route of reads) {
+      const handles = registrations(`get ${route}`);
+      expect(handles.length, route).toBeGreaterThan(0);
+      for (const handle of handles) {
+        expect(await guard(handle), route).toBe(401);
+        for (const who of ["editor", "dj"] as Who[]) expect(await guard(handle, cookies[who]), `${who}: ${route}`).toBe(403);
+        expect(await guard(handle, cookies.producer), route).toBe("allowed");
+      }
+    }
   });
 
   it("keep newsroom-wide reads closed to contributors and viewers", async () => {

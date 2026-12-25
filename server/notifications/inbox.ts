@@ -2,7 +2,7 @@
  * The staff inbox. Everything that should reach a person goes through notify(), so adding
  * email later means registering one sender; nothing that calls notify() changes.
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import { admins, staffNotifications } from "../../shared/schema";
 
@@ -11,8 +11,8 @@ let sendEmail: EmailSender | null = null;
 export const setEmailSender = (sender: EmailSender | null) => { sendEmail = sender; };
 
 export interface Notice {
-  /** Account ids, or everyone who reviews articles. */
-  to: (number | null | undefined)[] | "editors";
+  /** Account ids, or everyone who reviews articles, or everyone who runs programming. */
+  to: (number | null | undefined)[] | "editors" | "producers";
   /** Whoever caused it; they are not told about their own action. */
   actorId?: number;
   type: string;
@@ -25,6 +25,8 @@ export async function notify(database: PgDatabase<any, any, any>, notice: Notice
   try {
     const wanted = notice.to === "editors"
       ? inArray(admins.role, ["editor", "admin"])
+      : notice.to === "producers"
+      ? or(eq(admins.role, "admin"), eq(admins.radioRole, "producer"))
       : inArray(admins.id, notice.to.filter((id): id is number => typeof id === "number").concat(0));
     const people = (await database.select().from(admins).where(and(wanted, eq(admins.active, true))))
       .filter(a => a.id !== notice.actorId);

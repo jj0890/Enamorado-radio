@@ -233,6 +233,7 @@ class MemStorage implements IStorage {
     const newEpisode: Episode = {
       ...episode,
       id: this.nextId++,
+      showId: episode.showId ?? null, hostId: episode.hostId ?? null, guests: episode.guests ?? null, artworkCredit: episode.artworkCredit ?? null,
       viewCount: 0,
       createdAt: new Date(),
       status: episode.status || 'published',
@@ -500,6 +501,7 @@ class MemStorage implements IStorage {
     const newSchedule: Schedule = {
       ...schedule,
       id: this.nextId++,
+      showId: schedule.showId ?? null, submissionId: schedule.submissionId ?? null, format: schedule.format ?? "prerecorded",
       createdAt: new Date(),
       status: schedule.status || 'scheduled',
       description: schedule.description || null,
@@ -702,6 +704,7 @@ class MemStorage implements IStorage {
     const newAdmin: Admin = {
       ...admin,
       id: this.nextId++,
+      radioRole: admin.radioRole ?? null,
       createdAt: new Date(),
       role: admin.role || 'admin',
       displayName: admin.displayName ?? null,

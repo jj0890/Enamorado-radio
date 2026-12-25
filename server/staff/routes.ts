@@ -10,7 +10,8 @@ import { setSessionCookie, type StaffSession } from "../adminAuth";
 import { hashPassword, verifyPassword, MIN_PASSWORD_LENGTH, NO_PASSWORD } from "./passwords";
 
 const LINK_HOURS = { invite: 72, reset: 2 } as const;
-const STAFF_ROLES = ["admin", "editor", "contributor"] as const;
+const STAFF_ROLES = ["admin", "editor", "contributor", "viewer"] as const; // viewer: no editorial access
+const radioRole = z.enum(["producer", "dj"]).nullable().optional();
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 const optionalText = (max: number) => z.string().trim().max(max).nullish().transform(v => (v === undefined ? undefined : v || null));
@@ -23,10 +24,11 @@ const profileFields = {
 const newStaff = z.object({
   username: z.string().trim().regex(/^[A-Za-z0-9._-]{3,32}$/, "Usernames are 3–32 letters, numbers, dots, dashes or underscores"),
   role: z.enum(STAFF_ROLES),
+  radioRole,
   ...profileFields,
   displayName: z.string().trim().min(1, "Enter a name").max(80),
 });
-const staffChanges = z.object({ role: z.enum(STAFF_ROLES).optional(), active: z.boolean().optional(), ...profileFields });
+const staffChanges = z.object({ role: z.enum(STAFF_ROLES).optional(), radioRole, active: z.boolean().optional(), ...profileFields });
 const ownProfile = z.object({ ...profileFields, bio: optionalText(600), avatarUrl: webAddress });
 const newPassword = z.string().trim()
   .min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters`).max(200);
@@ -46,6 +48,7 @@ function accountView(a: Admin) {
     displayName: a.displayName || a.username,
     email: a.email,
     role: a.role,
+    radioRole: a.radioRole,
     status: !a.active ? "deactivated" : a.password === NO_PASSWORD ? "invited" : "active",
     createdAt: a.createdAt,
   };
