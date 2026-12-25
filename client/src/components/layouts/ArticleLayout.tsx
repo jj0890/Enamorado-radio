@@ -1,3 +1,4 @@
+import { ArticleCredits, ArticlePhotos, type ImageCaptions } from "@/components/editorial/ArticleCredits";
 import Navigation from "@/components/Navigation";
 import { renderableHtml } from "@shared/sanitizeHtml";
 import { Share2, ArrowLeft, ExternalLink } from "lucide-react";
@@ -43,6 +44,9 @@ interface ArticleLayoutProps {
     excerpt?: string;
     body?: string;
     coverImageUrl?: string;
+    files?: { url: string; type: string; name?: string }[];
+    imageCaptions?: ImageCaptions;
+    credits?: Record<string, string> | null;
     publishedAt?: string;
     contentType?: string;
     originChannel?: string;
@@ -293,6 +297,12 @@ export default function ArticleLayout({
             dangerouslySetInnerHTML={{ __html: renderableHtml(content.body) }}
           />
         )}
+
+        {/* Photography and credits (editorial pieces only) */}
+        {content.imageCaptions !== undefined && (
+          <ArticlePhotos images={content.files?.map(f => f.url)} coverImage={content.coverImageUrl} imageCaptions={content.imageCaptions} title={content.title} />
+        )}
+        <ArticleCredits coverImage={content.coverImageUrl} imageCaptions={content.imageCaptions} credits={content.credits} />
 
         {/* Related listening */}
         {content.relatedMedia && content.relatedMedia.length > 0 && (

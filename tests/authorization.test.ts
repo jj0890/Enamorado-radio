@@ -64,7 +64,6 @@ const ADMIN_WRITES = `
   post   /api/admin/settings
   delete /api/admin/settings/:key
   delete /api/editorial/projects/:id
-  post   /api/editorial/projects/:id/publish
   delete /api/magazine/content/:id
   delete /api/magazine/issues/:id
   post   /api/magazine/open-calls
@@ -92,6 +91,7 @@ const ADMIN_WRITES = `
 `;
 
 const EDITOR_WRITES = `
+  post   /api/editorial/projects/:id/publish
   post   /api/editor/hero-banners
   patch  /api/editor/hero-banners/:id
   post   /api/editor/hero-banners/:id/activate
@@ -155,9 +155,14 @@ const EDITOR_WRITES = `
 `;
 
 // Open to every working account. Ownership is checked in the handler (see editorialRoutes and staffWorkflow tests)
-const CONTRIBUTOR_WRITES = `
+// Every signed-in account, whatever its role, manages itself
+const OWN_ACCOUNT_WRITES = `
   patch  /api/staff/me
   post   /api/staff/me/password
+  post   /api/staff/notifications/read
+`;
+
+const CONTRIBUTOR_WRITES = `
   post   /api/editorial/projects
   patch  /api/editorial/projects/:id
   patch  /api/editorial/projects/:id/status
@@ -193,8 +198,8 @@ const RESIDENT_WRITES = `
   post /api/resident/episode/submit
 `;
 
-// Publishing is refused inside the handler rather than by the route's middleware
-const CHECKED_IN_HANDLER = ["delete /api/editorial/projects/:id", "post /api/editorial/projects/:id/publish"];
+// Deleting is refused inside the handler rather than by the route's middleware
+const CHECKED_IN_HANDLER = ["delete /api/editorial/projects/:id"];
 
 const list = (block: string) =>
   block.trim().split("\n").map(line => line.trim().split(/\s+/).join(" "));
@@ -203,6 +208,7 @@ const staffWrites: [string, Role][] = [
   ...list(ADMIN_WRITES).map(route => [route, "admin"] as [string, Role]),
   ...list(EDITOR_WRITES).map(route => [route, "editor"] as [string, Role]),
   ...list(CONTRIBUTOR_WRITES).map(route => [route, "contributor"] as [string, Role]),
+  ...list(OWN_ACCOUNT_WRITES).map(route => [route, "viewer"] as [string, Role]),
 ];
 
 let app: express.Express;
@@ -301,7 +307,7 @@ describe("write routes", () => {
     }
   });
 
-  it("refuse an editor who tries to publish or delete a project", async () => {
+  it("refuse an editor who tries to delete a project", async () => {
     const server = http.createServer(app);
     await new Promise<void>(r => server.listen(0, "127.0.0.1", () => r()));
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

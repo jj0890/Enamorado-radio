@@ -37,6 +37,9 @@ const logger = pino();
 
 const app = express();
 
+// Behind a reverse proxy, req.ip is the proxy unless told how many hops to trust. Sign-in limits depend on it.
+if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
+
 // Security and CORS middleware
 app.use(helmet({
   contentSecurityPolicy: false, // Disable for dev - enable in production

@@ -37,6 +37,7 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
 | `ADMIN_USER`, `ADMIN_PASS` | First admin created on an empty DB | Yes for first boot |
 | `FILES_DIR` | Persistent folder for uploaded audio, artwork and avatars (see §5) | Yes in production |
 | `PORT` | Listen port | No |
+| `TRUST_PROXY` | Number of reverse proxies in front of the app (usually `1`), so sign-in limits see each visitor's own address | Yes behind a proxy |
 | `AZURACAST_BASE_URL`, `AZURACAST_API_KEY`, `AZURACAST_STATION_ID`, `AZURACAST_STATION`, `AZURACAST_STATION_SLUG` | Station API | For radio features |
 | `AZ_STREAM_URL` | Upstream MP3 stream the `/stream.mp3` proxy reads | Recommended |
 | `AZ_SFTP_HOST/PORT/USER/PASS`, `SFTP_HOST/PORT/USER/PASS` | Delivering uploads to AzuraCast | For uploads |
@@ -114,7 +115,17 @@ can be up to 500 MB and nothing is deleted automatically.
 
 Administrators create accounts under **Admin → Staff** and send each person a one-time link (there is
 no email sending). Invitations last 72 hours, resets 2 hours. Deactivating an account or changing its
-role applies to open sessions immediately and keeps the person's published work.
+role applies to open sessions immediately and keeps the person's published work. Editors and
+administrators can publish and schedule; only administrators delete articles or manage accounts.
+
+**Sign-in limits.** 8 wrong attempts for one account, or 30 from one address, pause further attempts
+for 15 minutes. Counts are kept in memory, so they assume a single running instance and reset on restart.
+**Behind a proxy without `TRUST_PROXY`, every visitor shares the proxy's address** and a few mistakes
+could lock everyone out.
+
+**Notifications** appear in the app. To add email, call `setEmailSender(...)` from
+`server/notifications/inbox.ts` once at startup with a function that sends one message; accounts with
+an email address then receive a copy. No provider is configured and none is required.
 
 ## 6. External services
 

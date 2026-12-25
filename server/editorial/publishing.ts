@@ -7,6 +7,7 @@ import {
   contributors,
 } from "../../shared/schema";
 import { prepareArticleHtml, readingStats } from "../../shared/sanitizeHtml";
+import { notify } from "../notifications/inbox";
 
 export type Database = PgDatabase<any, any, any>;
 type Project = typeof editorialProjects.$inferSelect;
@@ -95,7 +96,7 @@ export async function finalizePublish(
 }
 
 /** Manual publish. Throws PublishBlockedError when the body is unreadable. */
-export async function publishProjectNow(database: Database, projectId: number, now = new Date()) {
+export async function publishProjectNow(database: Database, projectId: number, by?: string, now = new Date()) {
   const [project] = await database.select().from(editorialProjects).where(eq(editorialProjects.id, projectId));
   if (!project) return null;
 
@@ -103,7 +104,7 @@ export async function publishProjectNow(database: Database, projectId: number, n
 
   const [updated] = await database
     .update(editorialProjects)
-    .set({ status: "published", publishedAt: project.publishedAt ?? now, updatedAt: now, version: project.version + 1 })
+    .set({ status: "published", publishedAt: project.publishedAt ?? now, updatedAt: now, version: project.version + 1, updatedBy: by ?? null })
     .where(eq(editorialProjects.id, projectId))
     .returning();
 
@@ -140,6 +141,10 @@ export async function publishDueProjects(database: Database, now = new Date()) {
     try {
       await finalizePublish(database, project);
       published.push(project);
+      await notify(database, {
+        to: [project.assigneeId], type: "published",
+        message: `"${project.title}" was published`, link: `/admin/editorial/projects/${project.id}`,
+      });
     } catch (err) {
       await database
         .update(editorialProjects)

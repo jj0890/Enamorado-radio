@@ -1,4 +1,5 @@
 import { useState, type ComponentType, type ReactNode } from "react";
+import NotificationBell from "@/components/staff/NotificationBell";
 import { Link, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -340,11 +341,10 @@ export default function AdminShell({
             </div>
 
             {/* Header Actions */}
-            {actions && (
-              <div className="flex items-center gap-2">
-                {actions}
-              </div>
-            )}
+            <div className="flex items-center gap-2">
+              {actions}
+              <NotificationBell />
+            </div>
           </div>
         </header>
 

@@ -156,6 +156,34 @@ describe("inviting and managing staff", () => {
     expect((await call("POST", "/api/staff/setup", { body: { token: tokenIn(second.path), password: "too-late-password" } })).status).toBe(410);
   });
 
+  it("expires an invitation, and a fresh one replaces it", async () => {
+    const made = await call("POST", "/api/staff", { cookie: admin, body: { username: "late", displayName: "Late Joiner", role: "contributor" } });
+    expect(made.body.link).toMatchObject({ purpose: "invite", expiresInHours: 72 });
+    const [stored] = (await h.db.select().from(schema.staffTokens)).filter((t: any) => t.adminId === made.body.account.id);
+    expect(stored.expiresAt.getTime() - Date.now()).toBeGreaterThan(71 * 3600_000);
+    await h.db.update(schema.staffTokens).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(schema.staffTokens.id, stored.id));
+    expect((await call("POST", "/api/staff/setup", { body: { token: tokenIn(made.body.link.path), password: "arrived-too-late" } })).status).toBe(410);
+
+    const again = await call("POST", `/api/staff/${made.body.account.id}/link`, { cookie: admin });
+    expect(again.body.purpose).toBe("invite");
+    expect((await call("POST", "/api/staff/setup", { body: { token: tokenIn(again.body.path), password: "arrived-on-time" } })).status).toBe(200);
+  });
+
+  it("cancels outstanding links on deactivation, and a completed reset signs out old sessions", async () => {
+    const id = (await row("late")).id;
+    const session = (await signIn("late", "arrived-on-time")).cookie!;
+    const reset = (await call("POST", `/api/staff/${id}/link`, { cookie: admin })).body;
+    await call("PATCH", `/api/staff/${id}`, { cookie: admin, body: { active: false } });
+    await call("PATCH", `/api/staff/${id}`, { cookie: admin, body: { active: true } });
+    expect((await call("POST", "/api/staff/setup", { body: { token: tokenIn(reset.path), password: "from-before-leaving" } })).status).toBe(410);
+
+    const next = (await call("POST", `/api/staff/${id}/link`, { cookie: admin })).body;
+    expect((await call("POST", "/api/staff/setup", { body: { token: tokenIn(next.path), password: "a-brand-new-password" } })).status).toBe(200);
+    expect((await call("GET", "/api/staff/me", { cookie: session })).status).toBe(401);
+    expect((await signIn("late", "arrived-on-time")).status).toBe(401);
+    expect((await signIn("late", "a-brand-new-password")).status).toBe(200);
+  });
+
   it("never leaves the site without an administrator", async () => {
     const boss = await row("boss");
     expect((await call("PATCH", `/api/staff/${boss.id}`, { cookie: admin, body: { active: false } })).status).toBe(400);

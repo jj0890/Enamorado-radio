@@ -113,7 +113,7 @@ describe("editorial HTTP routes: authorization", () => {
     expect((await call("POST", "/api/editorial/media/upload")).status).toBe(401);
   });
 
-  it("does not let an editor publish or set privileged fields", async () => {
+  it("publishes only through the publishing paths, which editors may use", async () => {
     const created = await (await call("POST", "/api/editorial/projects", {
       role: "editor", body: { title: "Editor draft", type: "essay", status: "published" },
     })).json();
@@ -126,8 +126,9 @@ describe("editorial HTTP routes: authorization", () => {
     expect(patched.status).toBe("planning");
     expect(patched.publishedAt).toBeNull();
 
-    expect((await call("PATCH", `/api/editorial/projects/${created.id}/status`, { role: "editor", body: { status: "published" } })).status).toBe(403);
-    expect((await call("POST", `/api/editorial/projects/${created.id}/publish`, { role: "editor" })).status).toBe(403);
+    const live = await (await call("POST", `/api/editorial/projects/${created.id}/publish`, { role: "editor" })).json();
+    expect(live.status).toBe("published");
+    expect(live.publishedAt).toBeTruthy();
   });
 });
 

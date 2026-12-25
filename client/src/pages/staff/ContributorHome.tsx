@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import NotificationBell from "@/components/staff/NotificationBell";
 import { useToast } from "@/hooks/use-toast";
 import { staffApi, whoamiQuery } from "@/lib/staffApi";
 import { STATUS_META, type WorkflowStatus } from "@shared/workflow";
@@ -40,7 +41,8 @@ export default function ContributorHome({ onLogout }: { onLogout: () => void }) 
       <header className="bg-white border-b border-gray-200">
         <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
           <span className="font-mono font-bold text-navy tracking-wider">ENAMORADO · WRITING</span>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
+            <NotificationBell />
             <Button asChild variant="ghost" size="sm"><Link href="/admin/account">My account</Link></Button>
             <Button variant="ghost" size="sm" onClick={onLogout}>Sign out</Button>
           </div>

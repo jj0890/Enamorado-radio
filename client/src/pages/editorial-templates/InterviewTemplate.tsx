@@ -3,6 +3,7 @@ import { useRoute, Link } from "wouter";
 import Navigation from "@/components/Navigation";
 import { ArrowLeft, ExternalLink, Share2, Music } from "lucide-react";
 import { renderableHtml } from "@shared/sanitizeHtml";
+import { ArticleCredits, ArticlePhotos } from "@/components/editorial/ArticleCredits";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -13,6 +14,8 @@ interface InterviewContent {
   description?: string | null;
   content?: string | null;        // HTML body (Q&A, prose)
   coverImage?: string | null;
+  imageCaptions?: Record<string, { caption?: string; altText?: string }> | null;
+  credits?: Record<string, string> | null;
   images?: string[] | null;       // photo gallery — shown below embed
   interviewee?: string | null;
   intervieweeRole?: string | null;
@@ -130,41 +133,6 @@ function ExternalLinkCTA({
   );
 }
 
-function PhotoGallery({ images }: { images: string[] }) {
-  if (!images.length) return null;
-  return (
-    <div className="mb-12">
-      <p className="font-mono text-xs uppercase tracking-widest text-ink-faint mb-4">
-        Photography
-      </p>
-      <div
-        className={
-          images.length === 1
-            ? "w-full"
-            : images.length === 2
-            ? "grid grid-cols-2 gap-3"
-            : "grid grid-cols-2 md:grid-cols-3 gap-3"
-        }
-      >
-        {images.map((src, i) => (
-          <div
-            key={i}
-            className={`overflow-hidden bg-paper-cool border border-paper-border ${
-              images.length > 2 && i === 0 ? "col-span-2 md:col-span-1" : ""
-            }`}
-          >
-            <img
-              src={src}
-              alt=""
-              className="w-full h-full object-cover aspect-[4/3]"
-              loading="lazy"
-            />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 // ── Prose styles injected once ────────────────────────────────────────────────
 
@@ -413,7 +381,7 @@ export default function InterviewTemplate() {
         )}
 
         {/* ── Photo gallery (from images array) */}
-        {images.length > 0 && <PhotoGallery images={images} />}
+        <ArticlePhotos images={images} coverImage={content.coverImage} imageCaptions={content.imageCaptions} title={content.title} />
 
         {/* ── Q&A / prose body */}
         {safeHtml && (
@@ -428,6 +396,8 @@ export default function InterviewTemplate() {
             <p>{content.description}</p>
           </div>
         )}
+
+        <ArticleCredits coverImage={content.coverImage} imageCaptions={content.imageCaptions} credits={content.credits} />
       </main>
 
       {/* ── FOOTER NAV ──────────────────────────────────────────────── */}

@@ -34,9 +34,7 @@ const WRITER_MOVES: Partial<Record<WorkflowStatus, WorkflowStatus[]>> = {
 export function transitionError(role: string, from: string, to: string): string | null {
   if (!isStatus(to)) return "Unknown status";
   if (from === to) return `It is already ${STATUS_META[to].label.toLowerCase()}`;
-  if (role === "admin") return null;
-  if (role === "editor") {
-    return isLive(from) || isLive(to) ? "Only admins can publish, feature or unpublish" : null;
-  }
+  // Editors run the publication: they publish, feature and unpublish without waiting on an administrator
+  if (role === "admin" || role === "editor") return null;
   return WRITER_MOVES[from as WorkflowStatus]?.includes(to) ? null : "Your role can't make that change";
 }

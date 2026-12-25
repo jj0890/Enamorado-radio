@@ -963,8 +963,8 @@ export default function EditorialProjectEditor() {
 
   const publishMutation = useMutation({
     mutationFn: async () => {
-      await draft.save();
-      await staffApi("POST", `/api/editorial/projects/${projectId}/publish`);
+      const saved = await draft.save();
+      await staffApi("POST", `/api/editorial/projects/${projectId}/publish`, { version: saved.version });
       await draft.reload();
     },
     onSuccess: () => toast({ title: "Published and live" }),
@@ -1089,7 +1089,7 @@ export default function EditorialProjectEditor() {
       ready: [
         action("Request changes", askForChanges),
         action("Back to copy edit", () => move("copy-edit")),
-        ...(userRole === "admin" ? [action("Publish now", () => publishMutation.mutate(), true)] : []),
+        action("Publish now", () => publishMutation.mutate(), true),
       ],
     };
     const hint: Partial<Record<WorkflowStatus, string>> = {
@@ -1097,7 +1097,7 @@ export default function EditorialProjectEditor() {
       "changes-requested": "With the writer",
       ready: formData.scheduledAt
         ? `Publishes ${formatStationTime(formData.scheduledAt)}`
-        : "Ready. Set a publish time under Settings, or an administrator can publish now",
+        : "Ready. Publish now, or set a publish time under Settings",
       published: "Published and live. Saving a change updates the public article",
       featured: "Featured and live. Saving a change updates the public article",
     };

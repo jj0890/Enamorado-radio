@@ -1,10 +1,11 @@
 import { createHash, randomBytes } from "crypto";
 import type { Express, Request, Response } from "express";
-import { and, asc, eq, gt, isNull, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
-import { admins, staffTokens, type Admin } from "../../shared/schema";
+import { admins, staffNotifications, staffTokens, type Admin } from "../../shared/schema";
 import { requireRole } from "../roleAuth";
+import { limitAttempts } from "../loginLimit";
 import { setSessionCookie, type StaffSession } from "../adminAuth";
 import { hashPassword, verifyPassword, MIN_PASSWORD_LENGTH, NO_PASSWORD } from "./passwords";
 
@@ -76,18 +77,18 @@ export function registerStaffRoutes(app: Express) {
   const me = (req: Request) => (req as any).admin as StaffSession;
   const profileView = (a: Admin) => ({ ...accountView(a), bio: a.bio, avatarUrl: a.avatarUrl });
 
-  app.get("/api/staff/me", requireRole("contributor"), async (req, res) => {
+  app.get("/api/staff/me", requireRole("viewer"), async (req, res) => {
     res.json(profileView(await findAccount(me(req).id)));
   });
 
-  app.patch("/api/staff/me", requireRole("contributor"), async (req, res) => {
+  app.patch("/api/staff/me", requireRole("viewer"), async (req, res) => {
     const changes = parse(ownProfile, req.body, res);
     if (!changes) return;
     const [updated] = await db.update(admins).set(changes).where(eq(admins.id, me(req).id)).returning();
     res.json(profileView(updated));
   });
 
-  app.post("/api/staff/me/password", requireRole("contributor"), async (req, res) => {
+  app.post("/api/staff/me/password", requireRole("viewer"), limitAttempts("password", req => (req as any).admin?.id), async (req, res) => {
     const password = parse(newPassword, req.body?.newPassword, res);
     if (!password) return;
     const account = await findAccount(me(req).id);
@@ -101,8 +102,25 @@ export function registerStaffRoutes(app: Express) {
     res.json({ ok: true });
   });
 
+  // ── Own notifications ─────────────────────────────────────────────────────
+  app.get("/api/staff/notifications", requireRole("viewer"), async (req, res) => {
+    const mine = eq(staffNotifications.adminId, me(req).id);
+    const items = await db.select().from(staffNotifications).where(mine).orderBy(desc(staffNotifications.id)).limit(30);
+    const [{ unread }] = await db.select({ unread: sql<number>`count(*)::int` }).from(staffNotifications)
+      .where(and(mine, isNull(staffNotifications.readAt)));
+    res.json({ unread, items });
+  });
+
+  app.post("/api/staff/notifications/read", requireRole("viewer"), async (req, res) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter(Number.isInteger) : null;
+    await db.update(staffNotifications).set({ readAt: new Date() }).where(and(
+      eq(staffNotifications.adminId, me(req).id), isNull(staffNotifications.readAt),
+      ids ? inArray(staffNotifications.id, ids.concat(0)) : undefined));
+    res.json({ ok: true });
+  });
+
   // ── Choosing a password from a one-time link (no sign-in) ─────────────────
-  app.post("/api/staff/setup/check", async (req, res) => {
+  app.post("/api/staff/setup/check", limitAttempts("setup-check"), async (req, res) => {
     const [row] = await db.select({ username: admins.username, purpose: staffTokens.purpose })
       .from(staffTokens).innerJoin(admins, eq(admins.id, staffTokens.adminId))
       .where(and(usableToken(String(req.body?.token ?? "")), eq(admins.active, true)));
@@ -110,7 +128,7 @@ export function registerStaffRoutes(app: Express) {
     res.json(row);
   });
 
-  app.post("/api/staff/setup", async (req, res) => {
+  app.post("/api/staff/setup", limitAttempts("setup"), async (req, res) => {
     const password = parse(newPassword, req.body?.password, res);
     if (!password) return;
     const hashed = await hashPassword(password);

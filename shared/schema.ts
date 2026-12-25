@@ -1292,3 +1292,15 @@ export type UserProfile      = typeof userProfiles.$inferSelect;
 export type UserAlbum        = typeof userAlbums.$inferSelect;
 export type UserContribution = typeof userContributions.$inferSelect;
 
+
+// In-app notices for staff. `emailedAt` stays empty until an email sender is configured.
+export const staffNotifications = pgTable("staff_notifications", {
+  id: serial("id").primaryKey(),
+  adminId: integer("admin_id").notNull().references(() => admins.id),
+  type: text("type").notNull(), // assigned | review | feedback | published, and radio equivalents
+  message: text("message").notNull(),
+  link: text("link"),
+  readAt: timestamp("read_at"),
+  emailedAt: timestamp("emailed_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+});

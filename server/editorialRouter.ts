@@ -1,4 +1,5 @@
 import type { Express, Request, Response, NextFunction } from "express";
+import { notify } from "./notifications/inbox";
 import { requireRole } from "./roleAuth";
 import { db } from "./db";
 import {
@@ -81,6 +82,11 @@ const hasBody = (content: string | null) => {
   return prepared.ok && (/<img\s/i.test(prepared.html) || readingStats(prepared.html).wordCount! > 0);
 };
 
+// Inbox notices for the article's writer and its editors
+const openArticle = (id: number) => `/admin/editorial/projects/${id}`;
+const tellAssignee = (req: Request, project: { id: number; assigneeId: number | null; title: string }, type: string, message: string) =>
+  notify(db, { to: [project.assigneeId], actorId: actorOf(req).id, type, message, link: openArticle(project.id) });
+
 export function registerEditorialRoutes(app: Express) {
   // =============================
   // EDITORIAL PROJECTS ENDPOINTS
@@ -146,6 +152,7 @@ export function registerEditorialRoutes(app: Express) {
       }
 
       const [newProject] = await db.insert(editorialProjects).values(data as any).returning();
+      await tellAssignee(req, newProject, "assigned", `${actor.displayName} assigned you "${newProject.title}"`);
       res.status(201).json(viewFor(actor, newProject));
     } catch (error) {
       console.error("Error creating project:", error);
@@ -226,6 +233,9 @@ export function registerEditorialRoutes(app: Express) {
         projectId: stored.id, label: "Save", content: updated.content, formSnapshot: updates, savedBy: actor.user,
       });
       await syncMagazineCopy(db, updated);
+      if (updated.assigneeId !== stored.assigneeId) {
+        await tellAssignee(req, updated, "assigned", `${actor.displayName} assigned you "${updated.title}"`);
+      }
       res.json(viewFor(actor, updated));
     } catch (error) {
       console.error("Error updating project:", error);
@@ -265,14 +275,19 @@ export function registerEditorialRoutes(app: Express) {
         Object.assign(changes, { copyEditedBy: actor.displayName, copyEditedAt: new Date() });
       }
       // A date set for an earlier approval must not publish a later draft by itself
-      if (status === "changes-requested" || status === "in-progress" || isLive(project.status) && !isLive(status)) {
+      const leavesApproval = (project.status === "ready" || isLive(project.status)) && status !== "ready" && !isLive(status);
+      if (status === "changes-requested" || status === "in-progress" || leavesApproval) {
         changes.scheduledAt = null;
       }
 
       let updated;
-      if (status === "published" && !isLive(project.status)) {
-        // Same path as the Publish button and the scheduler
-        updated = await publishProjectNow(db, project.id);
+      if (isLive(status) && !isLive(project.status)) {
+        // Going live always takes the same path as the Publish button and the scheduler
+        const published = await publishProjectNow(db, project.id, actor.user);
+        updated = published && status === "featured"
+          ? await writeVersion(project.id, published.version, actor.user, { status })
+          : published;
+        if (updated) await syncMagazineCopy(db, updated);
       } else {
         updated = await writeVersion(project.id, project.version, actor.user, changes);
         if (!updated) return staleResponse(req, res);
@@ -280,6 +295,14 @@ export function registerEditorialRoutes(app: Express) {
       }
       if (!updated) return res.status(404).json({ error: "Project not found" });
 
+      const who = actor.displayName;
+      if (status === "in-review") {
+        await notify(db, { to: "editors", actorId: actor.id, type: "review", message: `${who} sent "${updated.title}" for review`, link: openArticle(updated.id) });
+      } else if (status === "changes-requested") {
+        await tellAssignee(req, updated, "feedback", `${who} asked for changes to "${updated.title}"`);
+      } else if (isLive(status) && !isLive(project.status)) {
+        await tellAssignee(req, updated, "published", `"${updated.title}" was published`);
+      }
       notifyStatusChange(updated.title, status, actor.user, updated.id).catch(() => {});
       res.json(viewFor(actor, updated));
     } catch (error) {
@@ -291,17 +314,24 @@ export function registerEditorialRoutes(app: Express) {
     }
   });
 
-  // POST /api/editorial/projects/:id/publish - Publish project (admin-only)
+  // POST /api/editorial/projects/:id/publish - Publish now (editors and administrators)
   // Side-effects for community-spotlight type:
   //   1. Creates a magazineContent record (feeds homepage feature slots)
   //   2. Updates project with magazineContentId back-reference
   //   3. Auto-creates contributor from interviewee data if not already present
   app.post("/api/editorial/projects/:id/publish", requireRole("editor"), async (req: Request, res: Response) => {
-    if (actorOf(req).role !== "admin") {
-      return res.status(403).json({ error: "Only admins can publish projects" });
-    }
     try {
-      const published = await publishProjectNow(db, parseInt(req.params.id));
+      const id = parseInt(req.params.id);
+      const { version } = req.body ?? {};
+      if (version !== undefined) {
+        const [current] = await db.select({ version: editorialProjects.version }).from(editorialProjects).where(eq(editorialProjects.id, id));
+        if (current && current.version !== version) return res.status(409).json({ error: "Someone saved this article just now. Reload it before publishing." });
+      }
+      const [before] = await db.select({ status: editorialProjects.status }).from(editorialProjects).where(eq(editorialProjects.id, id));
+      const published = await publishProjectNow(db, id, actorOf(req).user);
+      if (published && before && !isLive(before.status)) {
+        await tellAssignee(req, published, "published", `"${published.title}" was published`);
+      }
       if (!published) {
         return res.status(404).json({ error: "Project not found" });
       }

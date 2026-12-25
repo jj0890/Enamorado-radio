@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import { limitAttempts } from "./loginLimit";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
@@ -86,7 +87,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ADMIN AUTHENTICATION ROUTES
   // =================
   
-  app.post('/api/admin/login', loginAdmin);
+  app.post('/api/admin/login', limitAttempts('admin', req => req.body?.username), loginAdmin);
   app.post('/api/admin/logout', logoutAdmin);
   app.get('/api/admin/auth', checkAuth);
   app.get('/api/admin/whoami', whoamiHandler); // magazine admin pages use this path
@@ -94,7 +95,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Public user auth
   app.post('/api/auth/signup', signupHandler);
-  app.post('/api/auth/login', loginHandler);
+  app.post('/api/auth/login', limitAttempts('listener', req => req.body?.email), loginHandler);
   app.post('/api/auth/logout', logoutHandler);
   app.get('/api/auth/me', meHandler);
 
@@ -106,7 +107,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // RESIDENT AUTHENTICATION ROUTES
   // =================
   
-  app.post('/api/resident/login', loginResident(storage));
+  app.post('/api/resident/login', limitAttempts('resident', req => req.body?.username), loginResident(storage));
   app.post('/api/resident/logout', logoutResident);
   app.get('/api/resident/auth', checkResidentAuth(storage));
   

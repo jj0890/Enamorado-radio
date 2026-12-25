@@ -203,7 +203,7 @@ describe("an editor and a contributor make an article together", () => {
 
   it("11. an editor corrects the published article", async () => {
     await read();
-    expect((await move(editor, "planning")).status).toBe(403);
+    expect((await move(writer, "planning")).status).toBe(403); // writers cannot unpublish
     const fixed = await call("PATCH", path(), editor, { version: article.version, content: article.content + "<p>Correction: doors at nine.</p>" });
     expect(fixed.status).toBe(200);
     article = fixed.body;
@@ -231,8 +231,7 @@ describe("an editor and a contributor make an article together", () => {
     expect((await call("POST", `${path()}/restore/${before.id}`, editor)).body.content).toContain("doors at nine");
 
     // A stale status change is refused too, and a save without a version is not accepted
-    expect((await move(editor, "featured")).status).toBe(403);
-    expect((await call("PATCH", `${path()}/status`, owner, { status: "featured", version: opened })).status).toBe(409);
+    expect((await call("PATCH", `${path()}/status`, editor, { status: "featured", version: opened })).status).toBe(409);
     expect((await call("PATCH", path(), editor, { title: "No version" })).status).toBe(428);
   });
 
@@ -245,6 +244,81 @@ describe("an editor and a contributor make an article together", () => {
     // Saving keeps the existing assignment even though the account can't take new work
     expect((await call("PATCH", path(), editor, { version: article.version, assigneeId: ids.wren, description: "Still fine" })).status).toBe(200);
     expect((await call("POST", "/api/editorial/projects", editor, { title: "New", assigneeId: ids.wren })).status).toBe(400);
+  });
+});
+
+describe("publishing rights for editors", () => {
+  const fresh = async (title: string, extra: object = {}) =>
+    (await call("POST", "/api/editorial/projects", editor, { title, type: "essay", content: "<p>Body</p>", ...extra })).body;
+  const status = (who: string, p: any, to: string) =>
+    call("PATCH", `/api/editorial/projects/${p.id}/status`, who, { status: to, version: p.version });
+
+  it("publishes at once, unpublishes and features, with the publish step run every time", async () => {
+    const made = await fresh("Editor's own");
+    const live = await call("POST", `/api/editorial/projects/${made.id}/publish`, editor, { version: made.version });
+    expect(live.body).toMatchObject({ status: "published" });
+    const pulled = await status(editor, live.body, "planning");
+    expect(pulled.status).toBe(200);
+    expect((await call("GET", `/api/editorial/content/${made.id}`)).status).toBe(404);
+
+    const featured = await status(editor, await fresh("Straight to featured"), "featured");
+    expect(featured.body.status).toBe("featured");
+    expect(featured.body.publishedAt).toBeTruthy();
+  });
+
+  it("refuses to publish over a change the editor has not seen", async () => {
+    const made = await fresh("Moving target");
+    await call("PATCH", `/api/editorial/projects/${made.id}`, editor2, { version: made.version, title: "Moved" });
+    expect((await call("POST", `/api/editorial/projects/${made.id}/publish`, editor, { version: made.version })).status).toBe(409);
+  });
+
+  it("forgets the publish time when an approved article goes back a step", async () => {
+    let p = await fresh("Pulled back");
+    p = (await status(editor, p, "ready")).body;
+    p = (await call("PATCH", `/api/editorial/projects/${p.id}`, editor, { version: p.version, scheduledAt: "2030-01-01T00:00:00Z" })).body;
+    p = (await status(editor, p, "copy-edit")).body;
+    expect(p.scheduledAt).toBeNull();
+  });
+});
+
+describe("the staff inbox", () => {
+  const inbox = async (who: string) => (await call("GET", "/api/staff/notifications", who)).body;
+  const messages = async (who: string) => (await inbox(who)).items.map((n: any) => n.message);
+
+  it("tells writers about assignments, feedback and publication, and editors about reviews", async () => {
+    let p = (await call("POST", "/api/editorial/projects", editor, { title: "Inbox piece", type: "essay", assigneeId: ids.other, content: "<p>Body</p>" })).body;
+    const step = async (who: string, status: string, extra: object = {}) =>
+      (p = (await call("PATCH", `/api/editorial/projects/${p.id}/status`, who, { status, version: p.version, ...extra })).body);
+    expect(await messages(stranger)).toContain('Edie Vale assigned you "Inbox piece"');
+
+    await step(stranger, "in-review");
+    expect(await messages(editor2)).toContain('Other Writer sent "Inbox piece" for review');
+    expect(await messages(stranger)).not.toContain('Other Writer sent "Inbox piece" for review');
+
+    await step(editor, "changes-requested", { feedback: "Tighten the opening" });
+    expect(await messages(stranger)).toContain('Edie Vale asked for changes to "Inbox piece"');
+    await call("POST", `/api/editorial/projects/${p.id}/publish`, editor);
+    expect(await messages(stranger)).toContain('"Inbox piece" was published');
+  });
+
+  it("keeps each inbox private and counts what is unread", async () => {
+    const mine = await inbox(stranger);
+    expect(mine.unread).toBeGreaterThanOrEqual(3);
+    await call("POST", "/api/staff/notifications/read", editor, { ids: [mine.items[0].id] });
+    expect((await inbox(stranger)).unread).toBe(mine.unread); // someone else cannot mark it
+    await call("POST", "/api/staff/notifications/read", stranger, {});
+    expect((await inbox(stranger)).unread).toBe(0);
+    expect((await call("GET", "/api/staff/notifications")).status).toBe(401);
+  });
+
+  it("hands each notice to an email sender once one is configured", async () => {
+    const { setEmailSender } = await import("../server/notifications/inbox");
+    const sent: string[] = [];
+    await h.db.update(schema.admins).set({ email: "other@example.test" }).where(eq(schema.admins.id, ids.other));
+    setEmailSender(async (to, subject) => { sent.push(`${to} ${subject}`); });
+    await call("POST", "/api/editorial/projects", editor, { title: "By email", type: "essay", assigneeId: ids.other });
+    setEmailSender(null);
+    expect(sent).toEqual(['other@example.test Enamorado: Edie Vale assigned you "By email"']);
   });
 });
 
@@ -262,6 +336,17 @@ describe("what the journey doesn't cover", () => {
     current = (await call("PATCH", `/api/editorial/projects/${made.id}`, owner, { version: current.version, content: "<p>Corrected answer</p>" })).body;
     expect((await call("GET", `/api/content/${slug}`)).body.body).toContain("Corrected answer");
 
+    // The magazine copy is shown with the photo captions and credits kept on the article
+    current = (await call("PATCH", `/api/editorial/projects/${made.id}`, owner, {
+      version: current.version, images: ["/uploads/editorial/x.jpg"], coverImage: "/uploads/editorial/c.jpg",
+      imageCaptions: { "/uploads/editorial/c.jpg": { caption: "At the desk" } }, credits: { photographer: "Sam Rivera" },
+    })).body;
+    for (const url of [`/api/content/${slug}`, `/api/content/slug/${slug}`, `/api/editorial/content/${made.id}`]) {
+      const page = (await call("GET", url)).body;
+      expect(page.credits, url).toEqual({ photographer: "Sam Rivera" });
+      expect(page.imageCaptions["/uploads/editorial/c.jpg"].caption, url).toBe("At the desk");
+    }
+
     await call("PATCH", `/api/editorial/projects/${made.id}/status`, owner, { status: "planning" });
     expect((await call("GET", `/api/content/${slug}`)).status).toBe(404);
   });
@@ -269,7 +354,9 @@ describe("what the journey doesn't cover", () => {
   it("keeps assignments made before accounts existed", async () => {
     await h.db.insert(schema.editorialProjects).values({ title: "Old typed name", type: "essay", assignedTo: "other" });
     await h.db.insert(schema.editorialProjects).values({ title: "Nobody's account", type: "essay", assignedTo: "Jamie (freelance)" });
-    expect((await call("GET", "/api/editorial/projects", stranger)).body.map((p: any) => p.title)).toEqual(["Old typed name"]);
+    const theirs = (await call("GET", "/api/editorial/projects", stranger)).body.map((p: any) => p.title);
+    expect(theirs).toContain("Old typed name");
+    expect(theirs).not.toContain("Nobody's account");
     const all = (await call("GET", "/api/editorial/projects", editor)).body;
     const legacy = all.find((p: any) => p.title === "Nobody's account");
     const saved = await call("PATCH", `/api/editorial/projects/${legacy.id}`, editor, { version: legacy.version, assigneeId: null, description: "edited" });

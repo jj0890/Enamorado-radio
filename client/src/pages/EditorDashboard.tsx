@@ -4,6 +4,7 @@ import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import NotificationBell from "@/components/staff/NotificationBell";
 import ContentCalendar from "@/components/editorial/ContentCalendar";
 import { STATUS_META, type WorkflowStatus } from "@shared/workflow";
 import {
@@ -132,6 +133,7 @@ export default function EditorDashboard({ onLogout, currentUser }: EditorDashboa
                 All Projects
               </Button>
             </Link>
+            <NotificationBell />
             <Button asChild variant="ghost" size="sm" className="font-mono text-xs">
               <Link href="/admin/account">My account</Link>
             </Button>

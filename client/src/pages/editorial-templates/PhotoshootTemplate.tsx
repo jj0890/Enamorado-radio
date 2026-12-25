@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRoute, Link } from "wouter";
 import Navigation from "@/components/Navigation";
 import { renderableHtml } from "@shared/sanitizeHtml";
+import { ArticleCredits, PhotoCaption } from "@/components/editorial/ArticleCredits";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Calendar, User, Share2, Heart, Bookmark, ExternalLink } from "lucide-react";
@@ -20,6 +21,7 @@ interface PhotoshootContent {
   author?: string;
   photographer?: string;
   credits?: Record<string, string>;
+  imageCaptions?: Record<string, { caption?: string; altText?: string }>;
   externalUrl?: string; // External link (Substack, Medium, etc.)
   externalType?: string; // Platform type
 }
@@ -111,6 +113,8 @@ export default function PhotoshootTemplate() {
             </article>
           </div>
         )}
+
+        <ArticleCredits coverImage={content.coverImage} imageCaptions={content.imageCaptions} className="mx-6 md:mx-12 mb-8 text-white" />
 
         {content.credits && Object.keys(content.credits).length > 0 && (
           <div className="px-6 py-12 border-t border-white/10">
@@ -229,11 +233,14 @@ export default function PhotoshootTemplate() {
 
                   return (
                     <div key={index} className={containerClass}>
-                      <img
-                        src={image}
-                        alt={`${content.title} - Image ${index + 1}`}
-                        className={`${widthClass} h-auto object-cover`}
-                      />
+                      <figure className={widthClass}>
+                        <img
+                          src={image}
+                          alt={content.imageCaptions?.[image]?.altText || `${content.title} - Image ${index + 1}`}
+                          className="w-full h-auto object-cover"
+                        />
+                        <PhotoCaption url={image} imageCaptions={content.imageCaptions} />
+                      </figure>
                     </div>
                   );
                 })
@@ -257,6 +264,8 @@ export default function PhotoshootTemplate() {
                 </article>
               </div>
             )}
+
+            <ArticleCredits coverImage={content.coverImage} imageCaptions={content.imageCaptions} className="mx-6 md:mx-12 mb-8 text-white" />
 
             {/* Credits Section */}
             {content.credits && Object.keys(content.credits).length > 0 && (
@@ -285,7 +294,7 @@ export default function PhotoshootTemplate() {
   }
 
   // Grid Layout (Traditional)
-  if (layoutStyle === "grid") {
+  if (layoutStyle === "grid" || layoutStyle === "masonry") {
     return (
       <div className="min-h-screen bg-white dark:bg-gray-950">
         <Navigation />
@@ -332,13 +341,16 @@ export default function PhotoshootTemplate() {
           ) : (
             <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
               {content.images?.map((image, index) => (
-                <div key={index} className="aspect-square overflow-hidden rounded-lg">
-                  <img
-                    src={image}
-                    alt={`${content.title} - Image ${index + 1}`}
-                    className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
-                  />
-                </div>
+                <figure key={index}>
+                  <div className="aspect-square overflow-hidden rounded-lg">
+                    <img
+                      src={image}
+                      alt={content.imageCaptions?.[image]?.altText || `${content.title} - Image ${index + 1}`}
+                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+                    />
+                  </div>
+                  <PhotoCaption url={image} imageCaptions={content.imageCaptions} />
+                </figure>
               ))}
             </div>
           )}
@@ -347,6 +359,8 @@ export default function PhotoshootTemplate() {
           {content.content && (
             <div className="mt-16 prose prose-lg dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: renderableHtml(content.content) }} />
           )}
+
+          <ArticleCredits coverImage={content.coverImage} imageCaptions={content.imageCaptions} />
 
           {/* Credits */}
           {content.credits && Object.keys(content.credits).length > 0 && (

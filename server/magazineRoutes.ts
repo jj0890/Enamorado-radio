@@ -270,6 +270,16 @@ export function registerMagazineRoutes(app: Express): void {
     }
   });
 
+  // An interview or spotlight's magazine entry is a copy; its photo captions and credits stay on the project
+  const withPhotoCredits = async (article: typeof magazineContent.$inferSelect) => {
+    const [project] = await db.select().from(editorialProjects).where(and(
+      eq(editorialProjects.magazineContentId, article.id),
+      or(eq(editorialProjects.status, "published"), eq(editorialProjects.status, "featured"))));
+    if (!project) return article;
+    const files = (project.images ?? []).filter(Boolean).map(url => ({ url, type: "image/jpeg" }));
+    return { ...article, files, imageCaptions: project.imageCaptions ?? {}, credits: project.credits };
+  };
+
   // Public: single article by slug (canonical + legacy alias)
   const contentBySlug = async (req: any, res: any) => {
     try {
@@ -278,7 +288,7 @@ export function registerMagazineRoutes(app: Express): void {
         .from(magazineContent)
         .where(and(eq(magazineContent.slug, req.params.slug), isPublished));
       if (!row) return notFound(res, "Article");
-      res.json(row);
+      res.json(await withPhotoCredits(row));
     } catch (err) {
       res.status(500).json({ error: "Failed to fetch article" });
     }
@@ -312,7 +322,7 @@ export function registerMagazineRoutes(app: Express): void {
         .select()
         .from(magazineContent)
         .where(and(eq(magazineContent.slug, slugOrId), isPublished));
-      if (article) return res.json({ _source: "magazine", ...article });
+      if (article) return res.json({ _source: "magazine", ...(await withPhotoCredits(article)) });
 
       return res.status(404).json({ error: "Not found" });
     } catch (err) {

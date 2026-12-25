@@ -129,8 +129,16 @@ PostgreSQL (Neon serverless)
    ```
 
 4. **Initialize database**
+
+   A new, empty database:
    ```bash
    npm run db:push
+   ```
+   A database that already has data: preview, then apply. This only creates and adds (see
+   [DEPLOYMENT.md](DEPLOYMENT.md)).
+   ```bash
+   npm run db:upgrade -- --dry-run
+   npm run db:upgrade
    ```
 
 5. **Start development server**
