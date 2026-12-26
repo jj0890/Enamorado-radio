@@ -267,6 +267,13 @@ and the old backup and reset endpoints answer 410 without changing anything. Set
 4. **AzuraCast:** scheduled station backups.
 5. Keep a secrets inventory (names only) outside the repository.
 
+**Before the first deployment,** see which media exists only on the old machine
+(read-only; give it the folder that holds the files):
+
+```bash
+npm run files:inventory -- /path/to/app
+```
+
 **To restore,** always into a new database and a new folder, leaving the originals alone:
 
 1. ```bash

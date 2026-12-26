@@ -87,7 +87,7 @@ describe("restoring a backup", () => {
     });
     const query = (pg: PGlite) => (sql: string) => pg.query(sql) as Promise<{ rows: any[] }>;
     const first = await (await appWith(original)).check.checkFiles(query(before));
-    expect(first).toEqual({ checked: 3, missing: [] });
+    expect(first).toMatchObject({ checked: 3, missing: [] });
 
     // Back up both, lose the originals, restore into a new database and a different folder
     const dump = await before.dumpDataDir();
@@ -98,7 +98,7 @@ describe("restoring a backup", () => {
     const after = new PGlite({ loadDataDir: dump });
     h.db = drizzle(after, { schema });
     const app = await appWith(restored);
-    expect(await app.check.checkFiles(query(after))).toEqual({ checked: 3, missing: [] });
+    expect(await app.check.checkFiles(query(after))).toMatchObject({ checked: 3, missing: [] });
 
     const server = express();
     app.radio.registerRadioDesk(server);
@@ -116,4 +116,18 @@ describe("restoring a backup", () => {
     ]);
     await after.close();
   }, 60_000);
+});
+
+describe("media referenced by name", () => {
+  it("finds file names with spaces, and reports the ones a server would not have", async () => {
+    const { checkFiles } = await import("../server/fileCheck");
+    const rows: Record<string, unknown>[] = [
+      { id: 1, audio: "/attached_assets/no such mix (1).mp3" },
+      { id: 2, body: "Listen at /episodes/gone.mp3, or see /episode/12 and https://example.com/uploads/x.jpg" },
+    ];
+    const report = await checkFiles(async sql => ({
+      rows: sql.includes("information_schema") ? [{ table_name: "t" }] : rows.map(row => ({ row })),
+    }));
+    expect(report.missing.map(m => m.file)).toEqual(["/attached_assets/no such mix (1).mp3", "/episodes/gone.mp3"]);
+  });
 });
