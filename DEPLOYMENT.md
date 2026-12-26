@@ -23,6 +23,22 @@ npm run build      # vite build (client) + esbuild (server) -> dist/
 npm start          # NODE_ENV=production node dist/index.js   (verified)
 ```
 
+Install **with** development dependencies and do not prune them: the built server and the release
+command both need them.
+
+**Release command** (run before each new version starts; most hosts have a field for it):
+
+```bash
+npm run release    # db:upgrade, then db:verify
+```
+
+It only adds what is missing and applies all of its changes or none. It exits with an error if the
+upgrade cannot be applied, the database can't be reached, or a critical difference remains, and the
+host must then keep the previous version running. **Back up the database first** (§9).
+
+CI runs `npm run test:startup`, which deploys the built app onto a throwaway Postgres and checks each
+of those refusals.
+
 The server serves the built client and the API from the same port. `PORT` is honored (default 5001)
 *(verified)*.
 
@@ -214,9 +230,17 @@ name to `STATION_LIVE_HOSTS`.
 
 ## 7. Health checks
 
-- `GET /health` → `{"ok":true}`. **Liveness only**; it does not check the database. Use it for process
-  checks. A DB-aware readiness endpoint is a proposed repair.
-- Also useful: `GET /api/episodes` (200 with `[]` on an empty DB) as a smoke test.
+| Address | Answers | Use it for |
+|---|---|---|
+| `GET /health` | 200 while the process is up | Restarting a stuck process |
+| `GET /ready` | 200, or 503 naming what failed | Deciding whether a new version gets traffic; alerting |
+
+`/ready` checks the database (3-second limit), that its structure has no critical difference (until it
+has passed once), the upload folder, and that the publishing job ran in the last three minutes. It
+reports `ok` or `failed` for each; the reason is in the server log, on lines starting `[ready]`. The
+station is deliberately not checked, so a station outage does not take the site out of service.
+
+Do not use `/ready` to restart the process: a database outage would restart it in a loop.
 
 ## 8. Scheduled jobs
 
@@ -263,9 +287,29 @@ them once before relying on them.
 
 ## 10. Rollback
 
-- Keep the previous build artifact (`dist/`) or previous container image/tag.
-- Roll back = redeploy the previous artifact. Schema changes from `db:push` are **not** automatically
-  reversible, so snapshot the database before any schema change and avoid destructive pushes.
+**Application:** keep the previous image or build and redeploy it. The release command only adds to
+the database, so an older version can usually run against a newer one. Check `/ready` afterwards.
+
+**Database:** there is no automatic undo. If a release changed data or structure and the previous
+version will not work with it, restore the backup taken before that release into a **new** database
+(§9), verify it, then point `DATABASE_URL` at it. Anything written since the backup is not in it.
+With Neon, a branch taken just before the release does the same job.
+
+**Files:** deployments do not change `FILES_DIR`, so a rollback leaves uploads in place.
+
+### Monitoring
+
+Nothing is set up yet. Recommended, in order:
+
+| Watch | How | Alert when |
+|---|---|---|
+| Site and database | An outside uptime service on `/ready` | Not 200 twice in a row |
+| Publishing job | Same (`scheduler` in the answer) | `failed` |
+| Backups | The backup job reports to the same service | No report for 24 hours |
+| Archive files | `npm run files:verify`, weekly | Exit code not 0 |
+| Upload volume | Host disk metric | Over 80% full |
+| Station stream | An outside check on `/stream.mp3`, once a station exists | Silent or unreachable |
+| Errors | Host log alerts on `Fatal`, `[ready]`, `[scheduler] Error` | Any |
 
 ## 11. Recommended architecture
 
@@ -288,7 +332,7 @@ Use a **private staging** deployment first, then promote.
 - Review **Admin → Staff**: deactivate accounts nobody uses (older builds created `editor1`
   automatically) and have everyone set a new password. Passwords set before hashing was added stay
   readable in the database until changed.
-- Set up the backups in §9 and complete one test restore.
+- Set up the backups in §9 and the monitoring in §10, and complete one test restore.
 - The database driver currently requires Neon.
 - The AzuraCast address needs a domain with HTTPS.
 - There is no migrations directory yet.
