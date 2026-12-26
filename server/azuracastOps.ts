@@ -1,21 +1,10 @@
 // AzuraCast Operations Controller
 // Handles live broadcast controls (Go Live, Return to Auto, Skip, etc.)
 
-import axios from 'axios';
+import { stationSettings } from './station/config';
+import { stationJson } from './station/client';
 
-const AZURACAST_BASE_URL = (process.env.AZURACAST_BASE_URL || '').trim();
-const AZURACAST_API_KEY = (process.env.AZURACAST_API_KEY || '').trim();
-const AZURACAST_STATION_ID = (process.env.AZURACAST_STATION_ID || '').trim();
-
-// Configure axios instance with API key
-const azuracastClient = axios.create({
-  baseURL: AZURACAST_BASE_URL,
-  headers: {
-    'X-API-Key': AZURACAST_API_KEY,
-    'Content-Type': 'application/json',
-  },
-  timeout: 10000,
-});
+const id = () => stationSettings().shortName ?? stationSettings().stationId;
 
 export interface LiveStatus {
   isLive: boolean;
@@ -29,8 +18,7 @@ export interface LiveStatus {
 export async function getLiveStatus(): Promise<LiveStatus> {
   try {
     // Fetch now playing info from AzuraCast
-    const response = await azuracastClient.get(`/api/nowplaying/${AZURACAST_STATION_ID}`);
-    const data = response.data;
+    const data = await stationJson(`/api/nowplaying/${id()}`);
 
     const isLive = data.live?.is_live || false;
     const streamerName = data.live?.streamer_name || null;
@@ -89,7 +77,7 @@ export async function returnToAuto(): Promise<{ success: boolean; message: strin
   try {
     // Disconnect all active streamers to return to AutoDJ
     // This endpoint stops the live stream and resumes playlist
-    await azuracastClient.post(`/api/station/${AZURACAST_STATION_ID}/backend/disconnect`);
+    await stationJson(`/api/station/${id()}/backend/disconnect`, 'POST');
 
     return {
       success: true,
@@ -99,7 +87,7 @@ export async function returnToAuto(): Promise<{ success: boolean; message: strin
     console.error('Error returning to auto:', error);
     return {
       success: false,
-      message: error?.response?.data?.message || 'Failed to return to auto mode',
+      message: error?.message || 'Failed to return to auto mode',
     };
   }
 }
@@ -120,7 +108,7 @@ export async function skipTrack(): Promise<{ success: boolean; message: string }
     }
 
     // Skip to next track in AutoDJ playlist
-    await azuracastClient.post(`/api/station/${AZURACAST_STATION_ID}/backend/skip`);
+    await stationJson(`/api/station/${id()}/backend/skip`, 'POST');
 
     return {
       success: true,
@@ -130,7 +118,7 @@ export async function skipTrack(): Promise<{ success: boolean; message: string }
     console.error('Error skipping track:', error);
     return {
       success: false,
-      message: error?.response?.data?.message || 'Failed to skip track',
+      message: error?.message || 'Failed to skip track',
     };
   }
 }
@@ -140,30 +128,9 @@ export async function skipTrack(): Promise<{ success: boolean; message: string }
  */
 export async function getQueue(): Promise<any[]> {
   try {
-    const response = await azuracastClient.get(`/api/station/${AZURACAST_STATION_ID}/queue`);
-    return response.data || [];
+    return (await stationJson<any[]>(`/api/station/${id()}/queue`)) || [];
   } catch (error) {
     console.error('Error fetching queue:', error);
     return [];
   }
 }
-
-/**
- * Validate AzuraCast configuration
- */
-export function validateConfig(): { valid: boolean; message: string } {
-  if (!AZURACAST_BASE_URL) {
-    return { valid: false, message: 'AZURACAST_BASE_URL not configured' };
-  }
-  if (!AZURACAST_API_KEY) {
-    return { valid: false, message: 'AZURACAST_API_KEY not configured' };
-  }
-  if (!AZURACAST_STATION_ID) {
-    return { valid: false, message: 'AZURACAST_STATION_ID not configured' };
-  }
-  return { valid: true, message: 'Configuration valid' };
-}
-
-console.log('✅ AzuraCast Operations Controller initialized');
-console.log(`   Base URL: ${AZURACAST_BASE_URL}`);
-console.log(`   Station ID: ${AZURACAST_STATION_ID}`);

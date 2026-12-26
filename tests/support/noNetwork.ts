@@ -28,3 +28,15 @@ net.Socket.prototype.connect = function (this: net.Socket, ...args: any[]) {
   }
   return (connect as any).apply(this, args);
 } as typeof connect;
+
+// Checked by address as well as by socket: a proxy would otherwise carry the request out
+// through a connection to this machine.
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (input: any, init?: RequestInit) => {
+  const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  if (/^https?:$/.test(url.protocol) && !LOCAL.has(host)) {
+    throw new TypeError("fetch failed", { cause: new Error(`Blocked: tests may not connect to ${host}`) });
+  }
+  return realFetch(input, init);
+}) as typeof fetch;

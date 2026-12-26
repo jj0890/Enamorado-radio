@@ -84,7 +84,7 @@ export function AudioPlayer({ className = '' }: AudioPlayerProps) {
     let audioUrl = '';
     
     if (currentPlayback.isLive && (streamStatus as any)?.isLive) {
-      audioUrl = 'http://24.199.109.18:8000/stream';
+      audioUrl = '/stream.mp3';
     } else if (currentPlayback.trackUrl) {
       audioUrl = currentPlayback.trackUrl;
     }

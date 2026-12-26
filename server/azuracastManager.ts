@@ -1,4 +1,6 @@
-import Client from 'ssh2-sftp-client';
+import type Client from 'ssh2-sftp-client';
+import { stationSettings } from './station/config';
+import { openStationSftp, stationFetch } from './station/client';
 import { storage } from './storage';
 
 /**
@@ -6,33 +8,6 @@ import { storage } from './storage';
  * Handles SFTP uploads, library rescans, and playlist management
  */
 export class AzuraCastManager {
-  private baseUrl: string;
-  private apiKey: string;
-  private stationId: string; // Numeric ID for API calls (e.g., "1")
-  private stationSlug: string; // Slug for SFTP paths (e.g., "enamorado_radio")
-  private sftpConfig: {
-    host: string;
-    port: number;
-    username: string;
-    password: string;
-    readyTimeout: number;
-  };
-
-  constructor() {
-    this.baseUrl = process.env.AZURACAST_BASE_URL || 'http://24.199.109.18';
-    this.apiKey = process.env.AZURACAST_API_KEY || '';
-    this.stationId = process.env.AZURACAST_STATION_ID || '1'; // Numeric ID
-    this.stationSlug = process.env.AZURACAST_STATION_SLUG || 'enamorado_radio'; // Slug for file paths
-    
-    this.sftpConfig = {
-      host: process.env.SFTP_HOST || '24.199.109.18',
-      port: parseInt(process.env.SFTP_PORT || '2022'),
-      username: process.env.SFTP_USER || '',
-      password: process.env.SFTP_PASS || '',
-      readyTimeout: 10000, // 10s — fail fast if droplet is unreachable
-    };
-  }
-
   /**
    * Complete upload workflow: SFTP → Rescan → Database Update
    */
@@ -50,28 +25,31 @@ export class AzuraCastManager {
     errorType?: 'sftp_connection' | 'sftp_auth' | 'sftp_upload' | 'rescan' | 'network' | 'unknown';
     stage?: 'connecting' | 'uploading' | 'rescanning' | 'completed';
   }> {
-    const sftp = new Client();
+    let sftp: Client | null = null;
     let currentStage: 'connecting' | 'uploading' | 'rescanning' | 'completed' = 'connecting';
 
     try {
       console.log(`🚀 Starting upload for episode ${episodeId}`);
       
       // Generate AzuraCast file path - use station SLUG for SFTP paths, not numeric ID
+      const { shortName, refusal, sftp: door } = stationSettings();
+      if (refusal) throw new Error(refusal);
+      if (!shortName) throw new Error('Uploads are not configured: set AZURACAST_STATION_SLUG.');
       const fileName = metadata.fileName ?? `${metadata.showSlug}-${Date.now()}.mp3`;
-      const remotePath = `/var/azuracast/stations/${this.stationSlug}/media/Shows/${metadata.showSlug}/${fileName}`;
+      const remotePath = `/var/azuracast/stations/${shortName}/media/Shows/${metadata.showSlug}/${fileName}`;
       
       // SFTP Upload - Connection Stage
-      console.log(`📤 Connecting to SFTP at ${this.sftpConfig.host}:${this.sftpConfig.port}...`);
+      console.log(`📤 Connecting to the station's SFTP server...`);
       currentStage = 'connecting';
       
       try {
-        await sftp.connect(this.sftpConfig);
+        sftp = await openStationSftp();
       } catch (error) {
         const errorMsg = error instanceof Error ? error.message : 'Unknown error';
         
         // Determine specific error type
         if (errorMsg.includes('ECONNREFUSED') || errorMsg.includes('ETIMEDOUT') || errorMsg.includes('EHOSTUNREACH')) {
-          throw new Error(`Connection failed: Could not reach SFTP server at ${this.sftpConfig.host}:${this.sftpConfig.port}. Please verify the server is running and accessible.`);
+          throw new Error(`Connection failed: Could not reach SFTP server at ${door?.host}:${door?.port}. Please verify the server is running and accessible.`);
         } else if (errorMsg.includes('authentication') || errorMsg.includes('password') || errorMsg.includes('denied')) {
           throw new Error(`Authentication failed: Invalid SFTP credentials. Please check username and password in settings.`);
         } else {
@@ -82,7 +60,7 @@ export class AzuraCastManager {
       console.log(`✅ Connected to SFTP server`);
       
       // Create directory if needed
-      const remoteDir = `/var/azuracast/stations/${this.stationSlug}/media/Shows/${metadata.showSlug}`;
+      const remoteDir = `/var/azuracast/stations/${shortName}/media/Shows/${metadata.showSlug}`;
       try {
         await sftp.mkdir(remoteDir, true);
       } catch (error) {
@@ -125,7 +103,7 @@ export class AzuraCastManager {
       console.error(`❌ Upload failed for episode ${episodeId} at stage: ${currentStage}`, error);
       
       try {
-        await sftp.end();
+        await sftp?.end();
       } catch (e) {
         // Ignore SFTP cleanup errors
       }
@@ -163,12 +141,9 @@ export class AzuraCastManager {
    */
   async triggerRescan(): Promise<{ success: boolean; error?: string }> {
     try {
-      const response = await fetch(`${this.baseUrl}/api/admin/station/${this.stationId}/files/rescan`, {
+      const response = await stationFetch(`/api/admin/station/${stationSettings().stationId}/files/rescan`, {
         method: 'POST',
-        headers: {
-          'X-API-Key': this.apiKey,
-          'Content-Type': 'application/json'
-        }
+        headers: { 'Content-Type': 'application/json' },
       });
       
       if (!response.ok) {
@@ -194,12 +169,7 @@ export class AzuraCastManager {
   async ensurePlaylist(showSlug: string, showTitle: string, exactName = false): Promise<{ playlistId?: string; error?: string }> {
     try {
       // First, try to get existing playlists
-      const response = await fetch(`${this.baseUrl}/api/station/${this.stationId}/playlists`, {
-        headers: {
-          'X-API-Key': this.apiKey,
-          'Accept': 'application/json'
-        }
-      });
+      const response = await stationFetch(`/api/station/${stationSettings().stationId}/playlists`);
       
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
@@ -218,12 +188,9 @@ export class AzuraCastManager {
       }
       
       // Create new playlist
-      const createResponse = await fetch(`${this.baseUrl}/api/station/${this.stationId}/playlists`, {
+      const createResponse = await stationFetch(`/api/station/${stationSettings().stationId}/playlists`, {
         method: 'POST',
-        headers: {
-          'X-API-Key': this.apiKey,
-          'Content-Type': 'application/json'
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: exactName ? showTitle : `${showTitle} Reruns`,
           description: `Reruns and episodes from ${showTitle}`,
@@ -276,7 +243,7 @@ export class AzuraCastManager {
     try {
       const at = (date: Date) => {
         const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
-          timeZone: process.env.AZ_STATION_TIMEZONE || 'America/Chicago',
+          timeZone: stationSettings().timeZone,
           year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
         }).formatToParts(date).map(p => [p.type, p.value]));
         return { date: `${parts.year}-${parts.month}-${parts.day}`, time: Number(parts.hour) * 100 + Number(parts.minute) };
@@ -294,9 +261,9 @@ export class AzuraCastManager {
   }
 
   private async api(method: string, route: string, body?: unknown) {
-    const response = await fetch(`${this.baseUrl}/api/station/${this.stationId}/${route}`, {
+    const response = await stationFetch(`/api/station/${stationSettings().stationId}/${route}`, {
       method,
-      headers: { 'X-API-Key': this.apiKey, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      headers: { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (!response.ok) throw new Error(`AzuraCast answered ${response.status} to ${method} ${route}`);

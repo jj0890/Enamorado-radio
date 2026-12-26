@@ -5,6 +5,8 @@ import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
 import { metadataService } from "./metadataService";
 import { azuracastService } from "./azuracastService";
+import { stationSettings, stationLink, stationStatus } from "./station/config";
+import { stationFetch } from "./station/client";
 import { mixRouter } from "./mixRouter";
 import { azuraCastManager } from "./azuracastManager";
 import { oembedService } from "./oembedProxy";
@@ -760,18 +762,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // HTTPS PROXY for AzuraCast (fixes mixed-content blocking)
   // =================
 
-  const AZ_BASE = 'http://24.199.109.18';
-  const STREAM_PATH = '/radio/8000/radio.mp3';
-  const NOWPLAYING_PATH = '/api/nowplaying/enamorado_radio';
+  const nowPlayingPath = () => `/api/nowplaying/${stationSettings().shortName ?? stationSettings().stationId}`;
 
   // /stream.mp3 is registered once, in server/index.ts (see server/streamProxy.ts)
 
   // Proxy the nowplaying JSON (legacy - kept for compatibility)
   app.get('/nowplaying', async (req, res) => {
     try {
-      const response = await fetch(`${AZ_BASE}${NOWPLAYING_PATH}`, {
-        headers: { 'Accept': 'application/json' }
-      });
+      const response = await stationFetch(nowPlayingPath());
       const data = await response.json();
       res.set('Cache-Control', 'no-store');
       res.set('Access-Control-Allow-Origin', '*');
@@ -785,9 +783,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Enhanced nowplaying endpoint - enriched with all AzuraCast metadata
   app.get('/api/nowplaying-enhanced', async (req, res) => {
     try {
-      const response = await fetch(`${AZ_BASE}${NOWPLAYING_PATH}`, {
-        headers: { 'Accept': 'application/json' }
-      });
+      const response = await stationFetch(nowPlayingPath());
       const raw = await response.json();
 
       const song = raw.now_playing?.song || {};
@@ -2156,13 +2152,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/stream-status", async (req, res) => {
     try {
       // Check Icecast stream status
-      const icecastUrl = 'http://24.199.109.18:8000/stream';
+      const icecastUrl = stationSettings().streamUrl;
       let isLive = false;
       let listenerCount = 0;
 
       try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 5000);
+        if (!icecastUrl) throw new Error('No stream address is configured');
         const response = await fetch(icecastUrl, { 
           method: 'HEAD', 
           signal: controller.signal 
@@ -2295,6 +2292,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // =================
   // AZURACAST INTEGRATION API
   // =================
+
+  app.get("/api/station/status", requireProducer, (_req, res) => res.json(stationStatus()));
 
   app.get("/api/azuracast/test", requireProducer, async (req, res) => {
     try {
@@ -3210,8 +3209,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           success: true, 
           uploaded: result.remotePath,
           fileName: result.fileName,
-          azuraLink: `${process.env.AZURACAST_BASE_URL || 'http://azuracast-url'}/station/${process.env.AZURACAST_STATION || 'station'}/files`,
-          playlistLink: `${process.env.AZURACAST_BASE_URL || 'http://azuracast-url'}/station/${process.env.AZURACAST_STATION || 'station'}/playlists`,
+          azuraLink: stationLink('files'),
+          playlistLink: stationLink('playlists'),
           message: 'Uploaded and library rescanned successfully!' 
         });
       } else {

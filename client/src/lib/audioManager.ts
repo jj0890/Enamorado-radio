@@ -40,7 +40,7 @@ class AudioManager {
     duration: 0,
   };
 
-  private icecastUrl = 'http://24.199.109.18:8000/stream';
+  private icecastUrl = '/stream.mp3';
   private featuredMixRotation: FeaturedMix[] = [];
   private rotationIndex = 0;
   private rotationInterval: NodeJS.Timeout | null = null;

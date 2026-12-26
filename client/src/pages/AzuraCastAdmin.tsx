@@ -1,3 +1,4 @@
+import { useStation } from "@/lib/station";
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -5,6 +6,7 @@ import { Upload, Play, CheckCircle, AlertCircle, RefreshCw, FolderOpen, Download
 import ProgressTracker from '@/components/ProgressTracker';
 
 export default function AzuraCastAdmin() {
+  const station = useStation();
   const queryClient = useQueryClient();
   const [processingMixId, setProcessingMixId] = useState<number | null>(null);
   const [uploadingMixId, setUploadingMixId] = useState<number | null>(null);
@@ -310,13 +312,14 @@ export default function AzuraCastAdmin() {
           </div>
 
           {/* Direct AzuraCast Links */}
+          {station?.adminUrl && (
           <div className="p-4 bg-green-50 rounded-lg border border-green-200">
             <h3 className="font-semibold text-green-900 mb-3">View Uploaded Files</h3>
             <div className="flex flex-wrap gap-3">
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => window.open('http://24.199.109.18/station/1/files/Approved%20Mixes', '_blank')}
+                onClick={() => window.open(`${station.adminUrl}/station/${station.stationId}/files/Approved%20Mixes`, '_blank')}
                 className="bg-white hover:bg-green-50 border-green-300"
               >
                 📁 View Approved Mixes in AzuraCast
@@ -324,7 +327,7 @@ export default function AzuraCastAdmin() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => window.open('http://24.199.109.18/public/enamorado_radio', '_blank')}
+                onClick={() => window.open(station.publicUrl ?? station.adminUrl!, '_blank')}
                 className="bg-white hover:bg-green-50 border-green-300"
               >
                 📻 Public Player
@@ -332,7 +335,7 @@ export default function AzuraCastAdmin() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => window.open('http://24.199.109.18/station/1/', '_blank')}
+                onClick={() => window.open(`${station.adminUrl}/station/${station.stationId}/`, '_blank')}
                 className="bg-white hover:bg-green-50 border-green-300"
               >
                 ⚙️ Station Dashboard
@@ -342,6 +345,7 @@ export default function AzuraCastAdmin() {
               After processing, your files will appear in the Media Files section under "Community Mixes" folder.
             </p>
           </div>
+          )}
         </div>
       </div>
     </div>

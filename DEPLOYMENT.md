@@ -38,10 +38,12 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
 | `FILES_DIR` | Persistent folder for uploaded audio, artwork and avatars (see §5) | Yes in production |
 | `PORT` | Listen port | No |
 | `TRUST_PROXY` | Number of reverse proxies in front of the app (usually `1`), so sign-in limits see each visitor's own address | Yes behind a proxy |
-| `AZURACAST_BASE_URL`, `AZURACAST_API_KEY`, `AZURACAST_STATION_ID`, `AZURACAST_STATION`, `AZURACAST_STATION_SLUG` | Station API | For radio features |
+| `STATION_MODE` | `off` (default), `simulated`, `test` or `live`. See §6 | Yes for radio features |
+| `AZURACAST_BASE_URL`, `AZURACAST_API_KEY`, `AZURACAST_STATION_ID`, `AZURACAST_STATION_SLUG` | Station API | For `test` and `live` |
 | `AZ_STATION_TIMEZONE` | The station's time zone, used to put broadcasts on its timetable. Default `America/Chicago` | If the station is elsewhere |
-| `AZ_STREAM_URL` | Upstream MP3 stream the `/stream.mp3` proxy reads | Recommended |
-| `AZ_SFTP_HOST/PORT/USER/PASS`, `SFTP_HOST/PORT/USER/PASS` | Delivering uploads to AzuraCast | For uploads |
+| `AZ_STREAM_URL` | Upstream MP3 stream the `/stream.mp3` proxy reads. There is no default | For listening |
+| `SFTP_HOST/PORT/USER/PASS` | Delivering recordings to the station (`AZ_SFTP_*` also accepted) | For uploads |
+| `STATION_LIVE_HOSTS` | Extra addresses of the live station that `test` mode must refuse | If it has a domain name |
 | `CLOUDFLARE_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_URL` | Editorial image storage. **Required in production**, otherwise uploads return 503 | Yes for images |
 | `DISCORD_EDITORIAL_WEBHOOK`, `SITE_URL` | Editorial notifications and links | Optional |
 | `SPOTIFY_CLIENT_ID/SECRET`, `LASTFM_API_KEY/SHARED_SECRET`, `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY` | Metadata integrations | Optional |
@@ -145,14 +147,26 @@ aired on its own. A live show's recording can be added after it has played.
 The transfer to AzuraCast (SFTP upload, playlist, timetable entry) has been tested against a simulated
 station only. Rehearse it with a short test file before relying on it.
 
-**On any test or staging copy, set `AZURACAST_BASE_URL` and `SFTP_HOST` deliberately.** Parts of the
-app fall back to the live station's address when they are empty.
+**Station modes.** `STATION_MODE` decides what a copy of the app may change:
+
+| Copy | Setting | Effect |
+|------|---------|--------|
+| Development | `simulated` | A stand-in station in memory. Configured addresses are ignored |
+| Staging | `simulated`, or `test` with a separate test station | `test` refuses to change the known live station |
+| Production | `live`, with `NODE_ENV=production` | Changes the configured station |
+| Anything else | unset | Nothing is uploaded, scheduled or controlled |
+
+The startup log states the mode and, when changes are refused, why. The radio desk shows the same to
+producers. Station settings are read from the environment only; values saved in the database are
+ignored. No address is built in: without `AZ_STREAM_URL` the player has nothing to play.
+
+`test` mode recognises the live station by its address. If you reach it by a domain name, add that
+name to `STATION_LIVE_HOSTS`.
 
 ## 6. External services
 
-- **AzuraCast**: runs separately (its own host, ideally with a domain and HTTPS). The app currently
-  references `http://24.199.109.18` directly in several places; browsers on an HTTPS site will block
-  those. Serve all listener audio through `/stream.mp3`.
+- **AzuraCast**: runs separately (its own host, ideally with a domain and HTTPS). Listeners get audio
+  from `/stream.mp3` on this app, so the station itself is never loaded by their browsers.
 - **Scraper**: optional. Host it as its own service and set `SCRAPER_URL`, or keep it a local editorial
   tool. The public site works without it *(verified)*.
 - Optional-service failures do not stop unrelated pages *(verified for AzuraCast, scraper, R2)*.
