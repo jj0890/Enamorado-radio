@@ -106,3 +106,30 @@ describe("verifying a database against the code", () => {
       .toEqual(["integer", "character varying(20)", "timestamp without time zone", "text[]", "numeric(10,2)", "timestamp(3) with time zone"]);
   });
 });
+
+describe("upgrading a database left behind by an older version", () => {
+  const older = async (rowsInUsers = false) => {
+    const db = new PGlite();
+    const run = (sql: string) => db.query(sql) as Promise<{ rows: any[] }>;
+    await (await pushSchema(schema, drizzle(db, { schema }))).apply();
+    await db.exec(`
+      drop table open_calls cascade;
+      alter table users drop column email, drop column handle;
+      alter table users add column username text not null unique, add column password text not null;
+    `);
+    if (rowsInUsers) await db.exec("insert into users (username, password, password_hash, display_name) values ('a', 'b', 'c', 'd')");
+    return { db, run };
+  };
+
+  it("leaves nothing critical: old required columns are eased and links to new tables added", async () => {
+    const { db, run } = await older();
+    for (const statement of await planUpgrade(run)) await db.query(statement);
+    expect((await verifySchema(run)).filter(f => f.severity === "critical")).toEqual([]);
+    expect(await planUpgrade(run)).toEqual([]);
+  }, 60_000);
+
+  it("stops with the reason, having written nothing, when existing rows make a change impossible", async () => {
+    const { run } = await older(true);
+    await expect(planUpgrade(run)).rejects.toThrow("users has rows, and the new required column email has no value to give them");
+  }, 60_000);
+});
