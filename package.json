@@ -12,6 +12,7 @@
     "check": "tsc",
     "db:push": "drizzle-kit push",
     "db:upgrade": "tsx server/upgradeDatabase.ts",
+    "db:verify": "tsx server/verifyDatabase.ts",
     "test": "vitest run",
     "db:import-local": "tsx server/importLocalCollections.ts"
   },

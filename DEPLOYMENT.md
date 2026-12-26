@@ -62,12 +62,23 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
   creates none if `ADMIN_PASS` is empty). Everyone else is invited from **Admin → Staff**.
 - **Upgrading an existing database:** run this before starting the new code, or nobody can sign in
   and articles will not load. This is the supported way to upgrade. In one transaction it creates
-  missing tables, adds missing columns, and lifts "required" from columns the app now allows to be
-  empty. It never drops or renames anything and leaves existing rows as they are. Back up first, or
-  rehearse on a Neon branch.
+  missing tables, adds missing columns and the links to tables it has just created, and lifts
+  "required" from columns the app now allows to be empty or no longer fills in. It never drops or
+  renames anything and leaves existing rows as they are. If existing rows make a change impossible,
+  it says which and writes nothing. Back up first, or rehearse on a Neon branch.
   ```bash
   npm run db:upgrade -- --dry-run
   npm run db:upgrade
+  ```
+
+  Then check the result. `npm run db:verify` only reads: it compares tables, column types, required
+  fields, defaults, primary keys, unique rules, links between tables and indexes with what the code
+  expects. It exits 1 on a critical difference (stop the deployment) and 2 if it could not run.
+  `db:upgrade` adds what is missing but does not restore a lost rule on an existing column, so fix
+  those by hand, after a backup and after checking for rows that already break the rule.
+
+  ```bash
+  npm run db:verify
   ```
   Use it instead of `db:push` here: `db:push` can propose unrelated changes, and on newer Postgres
   versions *(seen on 19 beta)* it fails while still exiting successfully. Existing articles keep their
