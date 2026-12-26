@@ -1,13 +1,11 @@
 import { Link } from 'wouter';
 import { Users, Radio } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import StickyRadioPlayer from '@/components/StickyRadioPlayer';
 import Navigation from '@/components/Navigation';
 
 export default function ResidentsPage() {
   return (
     <div className="min-h-screen bg-white dark:bg-black text-black dark:text-white">
-      <StickyRadioPlayer />
       <Navigation />
       
       <main className="max-w-3xl mx-auto px-4 py-24">

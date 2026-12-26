@@ -161,7 +161,7 @@ export default function EditorialWorkflow() {
 
         {/* Stats */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-          <Card className="bg-gray-800 border-gray-700">
+          <Card className="bg-gray-800 border-gray-700 text-white">
             <CardContent className="p-6 text-center">
               <div className="text-3xl font-bold text-blue-500 mb-2">
                 {submissions.filter(s => s.workflowStage === 'submitted').length}
@@ -169,7 +169,7 @@ export default function EditorialWorkflow() {
               <div className="text-gray-400">Submitted</div>
             </CardContent>
           </Card>
-          <Card className="bg-gray-800 border-gray-700">
+          <Card className="bg-gray-800 border-gray-700 text-white">
             <CardContent className="p-6 text-center">
               <div className="text-3xl font-bold text-yellow-500 mb-2">
                 {submissions.filter(s => s.workflowStage === 'copy_ready').length}
@@ -177,7 +177,7 @@ export default function EditorialWorkflow() {
               <div className="text-gray-400">Copy Ready</div>
             </CardContent>
           </Card>
-          <Card className="bg-gray-800 border-gray-700">
+          <Card className="bg-gray-800 border-gray-700 text-white">
             <CardContent className="p-6 text-center">
               <div className="text-3xl font-bold text-green-500 mb-2">
                 {submissions.filter(s => s.workflowStage === 'web_ready').length}
@@ -185,7 +185,7 @@ export default function EditorialWorkflow() {
               <div className="text-gray-400">Web Ready</div>
             </CardContent>
           </Card>
-          <Card className="bg-gray-800 border-gray-700">
+          <Card className="bg-gray-800 border-gray-700 text-white">
             <CardContent className="p-6 text-center">
               <div className="text-3xl font-bold text-purple-500 mb-2">
                 {submissions.filter(s => s.workflowStage === 'published').length}
@@ -202,7 +202,7 @@ export default function EditorialWorkflow() {
               key={stage}
               variant={activeStage === stage ? "default" : "outline"}
               onClick={() => setActiveStage(stage)}
-              className="capitalize"
+              className={activeStage === stage ? "capitalize" : "capitalize text-gray-900"}
             >
               {stage === 'all' ? 'All Stages' : stage.replace('_', ' ')}
             </Button>
@@ -376,7 +376,7 @@ export default function EditorialWorkflow() {
         {/* Editor Notes Modal */}
         {selectedSubmission && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-            <Card className="bg-gray-800 border-gray-700 max-w-lg w-full">
+            <Card className="bg-gray-800 border-gray-700 text-white max-w-lg w-full">
               <CardHeader>
                 <CardTitle>Update Editorial Status</CardTitle>
               </CardHeader>
@@ -432,7 +432,7 @@ export default function EditorialWorkflow() {
         )}
 
         {filteredSubmissions.length === 0 && (
-          <Card className="bg-gray-800 border-gray-700">
+          <Card className="bg-gray-800 border-gray-700 text-white">
             <CardContent className="text-center py-12">
               <FileText className="w-16 h-16 mx-auto mb-4 text-gray-400" />
               <h3 className="text-xl font-semibold mb-2">No submissions found</h3>

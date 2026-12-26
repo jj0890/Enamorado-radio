@@ -1,5 +1,4 @@
 import Navigation from "@/components/Navigation";
-import StickyRadioPlayer from "@/components/StickyRadioPlayer";
 import { Link } from "wouter";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
@@ -70,7 +69,6 @@ export default function AboutPage() {
 
   return (
     <div className="min-h-screen bg-white dark:bg-black text-black dark:text-white">
-      <StickyRadioPlayer />
       <Navigation />
       
       <main className="max-w-3xl mx-auto px-4 py-12">

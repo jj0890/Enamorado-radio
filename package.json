@@ -18,7 +18,8 @@
     "test": "vitest run",
     "test:startup": "node scripts/smoke-production.mjs",
     "db:import-local": "tsx server/importLocalCollections.ts",
-    "files:inventory": "tsx server/inventoryFiles.ts"
+    "files:inventory": "tsx server/inventoryFiles.ts",
+    "test:screens": "node scripts/check-screens.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1145.0",
@@ -155,6 +156,7 @@
     "concurrently": "^10.0.5",
     "drizzle-kit": "^0.30.4",
     "esbuild": "^0.25.0",
+    "playwright": "1.57.0",
     "postcss": "^8.4.47",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.19.1",

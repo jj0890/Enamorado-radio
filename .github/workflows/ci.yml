@@ -27,3 +27,7 @@ jobs:
       - run: npm run test:startup
         env:
           SMOKE_DATABASE_URL: postgres://postgres:throwaway@127.0.0.1:5432/postgres
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:screens
+        env:
+          SMOKE_DATABASE_URL: postgres://postgres:throwaway@127.0.0.1:5432/postgres

@@ -163,7 +163,7 @@ export default function StickyRadioPlayer() {
       console.error('❌ StickyPlayer NowPlaying fetch error:', error);
       setLiveNowPlaying({ 
         title: 'Enamorado Radio', 
-        subtitle: 'Connection Error' 
+        subtitle: 'The station is not available right now' 
       });
     }
   };

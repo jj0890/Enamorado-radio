@@ -11,7 +11,7 @@ const MESSAGES = [
 
 export default function AnnouncementBar() {
   const [visible, setVisible] = useState(false);
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
 
   useEffect(() => {
     try {
@@ -27,7 +27,8 @@ export default function AnnouncementBar() {
     setVisible(false);
   };
 
-  if (!visible) return null;
+  // Staff and resident screens are workspaces, not the public site
+  if (!visible || /^\/(admin|editor$|resident($|\/)|staff)/.test(location)) return null;
 
   return (
     <div

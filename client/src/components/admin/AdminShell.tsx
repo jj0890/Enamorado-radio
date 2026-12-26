@@ -190,7 +190,7 @@ export default function AdminShell({
             <Radio className="w-5 h-5 text-white" />
           </div>
           <div className={`${sidebarOpen ? 'block' : 'hidden lg:block'}`}>
-            <h1 className="font-bold text-sm">Enamorado</h1>
+            <h1 className="font-bold text-sm text-white">Enamorado</h1>
             <p className="text-[10px] text-gray-400 uppercase tracking-wider">Admin Panel</p>
           </div>
         </div>
@@ -198,7 +198,7 @@ export default function AdminShell({
 
       {/* Navigation */}
       <ScrollArea className="flex-1 py-4">
-        <nav className="px-2 space-y-1">
+        <nav className="px-2 space-y-1 pb-36">
           {filteredSections.map((section) => (
             <Collapsible
               key={section.title}
@@ -305,11 +305,11 @@ export default function AdminShell({
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 lg:ml-64 flex flex-col min-h-screen">
+      <div className="flex-1 min-w-0 lg:ml-64 flex flex-col min-h-screen">
         {/* Header */}
         <header className="sticky top-0 z-30 bg-white border-b border-gray-200">
-          <div className="flex items-center justify-between h-16 px-4 lg:px-8">
-            <div className="flex items-center gap-4">
+          <div className="flex items-center justify-between gap-2 h-16 px-4 lg:px-8">
+            <div className="flex items-center gap-2 sm:gap-4 min-w-0">
               {/* Mobile menu button */}
               <Button
                 variant="ghost"
@@ -322,19 +322,19 @@ export default function AdminShell({
               </Button>
 
               {/* Breadcrumbs */}
-              <nav className="flex items-center gap-2 text-sm">
+              <nav className="flex items-center gap-2 text-sm min-w-0 whitespace-nowrap overflow-hidden">
                 <Link href="/admin">
-                  <span className="text-gray-500 hover:text-gray-700 cursor-pointer">Admin</span>
+                  <span className="hidden sm:inline text-gray-500 hover:text-gray-700 cursor-pointer">Admin</span>
                 </Link>
                 {breadcrumbs.map((crumb, index) => (
-                  <div key={index} className="flex items-center gap-2">
-                    <span className="text-gray-300">/</span>
+                  <div key={index} className={`items-center gap-2 min-w-0 ${index === breadcrumbs.length - 1 ? "flex" : "hidden sm:flex"}`}>
+                    <span className="hidden sm:inline text-gray-300">/</span>
                     {crumb.href ? (
                       <Link href={crumb.href}>
                         <span className="text-gray-500 hover:text-gray-700 cursor-pointer">{crumb.label}</span>
                       </Link>
                     ) : (
-                      <span className="text-gray-900 font-medium">{crumb.label}</span>
+                      <span className="text-gray-900 font-medium truncate">{crumb.label}</span>
                     )}
                   </div>
                 ))}
@@ -342,7 +342,7 @@ export default function AdminShell({
             </div>
 
             {/* Header Actions */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               {actions}
               <NotificationBell />
             </div>

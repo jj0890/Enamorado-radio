@@ -10,7 +10,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { ArrowLeft, CheckCircle, Music2, Sparkles } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
-import StickyRadioPlayer from "@/components/StickyRadioPlayer";
 import {
   Form,
   FormControl,
@@ -111,7 +110,6 @@ export default function SubmitPlaylist() {
   if (showSuccess) {
     return (
       <div className="min-h-screen bg-background">
-        <StickyRadioPlayer />
         <div className="container mx-auto px-4 py-24">
           <div className="max-w-2xl mx-auto text-center space-y-6">
             <div className="mx-auto w-16 h-16 bg-green-100 dark:bg-green-900/20 rounded-full flex items-center justify-center">
@@ -143,7 +141,6 @@ export default function SubmitPlaylist() {
 
   return (
     <div className="min-h-screen bg-background">
-      <StickyRadioPlayer />
       
       <div className="container mx-auto px-4 py-8 max-w-3xl">
         {/* Header */}

@@ -9,7 +9,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ArrowLeft, Upload, CheckCircle, Music, ExternalLink, ChevronDown, ChevronUp, BookOpen } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import StickyRadioPlayer from "@/components/StickyRadioPlayer";
 
 export default function SubmitMix() {
   const [, setLocation] = useLocation();
@@ -162,7 +161,6 @@ export default function SubmitMix() {
   if (showSuccess) {
     return (
       <div className="min-h-screen bg-white dark:bg-black flex items-center justify-center">
-        <StickyRadioPlayer />
         <div className="text-center">
           <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-4" />
           <h1 className="text-3xl font-mono font-bold text-navy mb-4">Mix Submitted!</h1>
@@ -175,7 +173,6 @@ export default function SubmitMix() {
 
   return (
     <div className="min-h-screen bg-white dark:bg-black text-black dark:text-white">
-      <StickyRadioPlayer />
 
       {/* Header */}
       <header className="border-b border-black dark:border-white bg-white dark:bg-black">

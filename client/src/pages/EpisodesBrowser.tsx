@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
-import StickyRadioPlayer from '@/components/StickyRadioPlayer';
 import Navigation from '@/components/Navigation';
 import type { Episode } from '@shared/schema-clean';
 
@@ -14,7 +13,7 @@ export default function EpisodesBrowser() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedSeries, setSelectedSeries] = useState<string | null>(null);
 
-  const { data: episodes = [], isLoading } = useQuery<Episode[]>({
+  const { data: episodes = [], isLoading, isError, refetch } = useQuery<Episode[]>({
     queryKey: ['/api/episodes'],
     queryFn: async () => {
       const response = await fetch('/api/episodes');
@@ -52,7 +51,6 @@ export default function EpisodesBrowser() {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-white">
-        <StickyRadioPlayer />
         <Navigation />
         <div className="flex items-center justify-center py-12">
           <LoadingSpinner />
@@ -63,7 +61,6 @@ export default function EpisodesBrowser() {
 
   return (
     <div className="bg-white text-black min-h-screen">
-      <StickyRadioPlayer />
       <Navigation />
       <div className="container mx-auto px-4 py-8">
         {/* Back to Home */}
@@ -79,7 +76,7 @@ export default function EpisodesBrowser() {
         {/* Header */}
         <div className="mb-8">
           <h1 className="text-3xl font-bold mb-4 font-mono text-navy">Episodes</h1>
-          <p className="text-gray-400 mb-6">
+          <p className="text-gray-600 mb-6">
             Discover radio shows and mixes from our community of DJs and artists
           </p>
           
@@ -118,7 +115,7 @@ export default function EpisodesBrowser() {
         {/* Episodes Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredEpisodes.map((episode) => (
-            <div key={episode.id} className="bg-gray-900 rounded-lg overflow-hidden hover:bg-gray-800 transition-colors">
+            <div key={episode.id} className="bg-gray-900 text-white rounded-lg overflow-hidden hover:bg-gray-800 transition-colors">
               <div className="aspect-video bg-gray-800 relative overflow-hidden">
                 {episode.artworkUrl ? (
                   <img 
@@ -145,7 +142,7 @@ export default function EpisodesBrowser() {
               
               <div className="p-4">
                 <div className="flex items-center justify-between mb-2">
-                  <Badge variant="outline" className="text-xs">
+                  <Badge variant="outline" className="text-xs text-gray-100 border-gray-500">
                     {episode.seriesTitle || 'Episode'}
                   </Badge>
                   {episode.isFeatured && (
@@ -186,12 +183,12 @@ export default function EpisodesBrowser() {
                 {episode.tags && episode.tags.length > 0 && (
                   <div className="flex flex-wrap gap-1 mb-3">
                     {episode.tags.slice(0, 3).map((tag, index) => (
-                      <Badge key={index} variant="secondary" className="text-xs">
+                      <Badge key={index} variant="secondary" className="text-xs text-gray-900">
                         {tag}
                       </Badge>
                     ))}
                     {episode.tags.length > 3 && (
-                      <Badge variant="secondary" className="text-xs">
+                      <Badge variant="secondary" className="text-xs text-gray-900">
                         +{episode.tags.length - 3} more
                       </Badge>
                     )}
@@ -200,7 +197,7 @@ export default function EpisodesBrowser() {
                 
                 <div className="flex items-center justify-between">
                   <Link href={`/episode/${episode.id}`}>
-                    <Button variant="outline" size="sm">
+                    <Button variant="outline" size="sm" className="text-gray-900">
                       <Play className="h-4 w-4 mr-2" />
                       Listen Now
                     </Button>
@@ -208,6 +205,8 @@ export default function EpisodesBrowser() {
                   <Button
                     variant="ghost"
                     size="sm"
+                    className="text-gray-300"
+                    aria-label={`Open the audio file for ${episode.title}`}
                     onClick={() => window.open(episode.audioUrl, '_blank')}
                   >
                     <ExternalLink className="h-4 w-4" />
@@ -218,10 +217,15 @@ export default function EpisodesBrowser() {
           ))}
         </div>
         
-        {filteredEpisodes.length === 0 && (
+        {isError ? (
+          <div className="text-center py-12" role="alert">
+            <p className="text-gray-700 text-lg mb-3">Episodes could not be loaded.</p>
+            <Button variant="outline" className="text-gray-900" onClick={() => refetch()}>Try again</Button>
+          </div>
+        ) : filteredEpisodes.length === 0 && (
           <div className="text-center py-12">
-            <p className="text-gray-400 text-lg">
-              No episodes found matching your search criteria
+            <p className="text-gray-600 text-lg">
+              {episodes.length === 0 ? "No episodes yet." : "No episodes found matching your search criteria"}
             </p>
           </div>
         )}

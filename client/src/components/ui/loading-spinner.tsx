@@ -14,6 +14,9 @@ export function LoadingSpinner({ className, size = 'md' }: LoadingSpinnerProps) 
   };
 
   return (
-    <Loader2 className={cn('animate-spin text-white', sizeClasses[size], className)} />
+    <span role="status" className="inline-flex">
+      <Loader2 aria-hidden className={cn('animate-spin', sizeClasses[size], className)} />
+      <span className="sr-only">Loading</span>
+    </span>
   );
 }

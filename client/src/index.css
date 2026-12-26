@@ -88,14 +88,14 @@
     line-height: 1.05;
     letter-spacing: -0.01em;
     text-transform: uppercase;
-    color: var(--foreground);
+    color: inherit; /* so headings stay readable on dark panels */
   }
 
   h4, h5, h6 {
     font-family: 'Barlow Condensed', sans-serif;
     font-weight: 600;
     line-height: 1.15;
-    color: var(--foreground);
+    color: inherit; /* so headings stay readable on dark panels */
   }
 
   /* Editorial body text — EB Garamond for all reading/prose contexts */

@@ -99,7 +99,7 @@ export default function EditorialProjects() {
   });
 
   // Fetch projects
-  const { data: projects = [], isLoading } = useQuery<EditorialProject[]>({
+  const { data: projects = [], isLoading, isError } = useQuery<EditorialProject[]>({
     queryKey: ["/api/editorial/projects"],
     refetchInterval: 5000,
   });
@@ -291,7 +291,7 @@ export default function EditorialProjects() {
       }
     >
       {/* Filters */}
-      <div className="flex gap-4 mb-6">
+      <div className="flex flex-wrap gap-4 mb-6">
         <Select value={filterStatus} onValueChange={(value) => setFilterStatus(value as WorkflowStatus | "all")}>
           <SelectTrigger className="w-48">
             <SelectValue placeholder="Filter by status" />
@@ -320,6 +320,12 @@ export default function EditorialProjects() {
           </SelectContent>
         </Select>
       </div>
+
+      {isError && (
+        <p role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+          Projects could not be loaded. What is shown below may be incomplete; trying again shortly.
+        </p>
+      )}
 
       {/* Kanban Board */}
       {isLoading ? (
@@ -378,7 +384,7 @@ export default function EditorialProjects() {
                             </div>
                           )}
                         </CardContent>
-                        <CardFooter className="p-4 pt-0 flex gap-1">
+                        <CardFooter className="p-4 pt-0 flex flex-wrap items-center justify-between gap-2">
                           <Link href={`/admin/editorial/projects/${project.id}`}>
                             <Button variant="ghost" size="sm" className="h-7 text-xs">
                               <Edit className="w-3 h-3 mr-1" />
@@ -389,7 +395,7 @@ export default function EditorialProjects() {
                             value={project.status}
                             onValueChange={(value) => changeStatus(project, value as WorkflowStatus)}
                           >
-                            <SelectTrigger className="h-7 text-xs flex-1">
+                            <SelectTrigger className="h-7 text-xs basis-full order-first" aria-label="Status">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -404,6 +410,7 @@ export default function EditorialProjects() {
                             variant="ghost"
                             size="sm"
                             className="h-7 text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
+                            aria-label={`Delete ${project.title}`}
                             onClick={() => {
                               if (confirm("Delete this project?")) {
                                 deleteProjectMutation.mutate(project.id);

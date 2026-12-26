@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
-import { Play, Pause, Volume2, VolumeX, Music, Share2, Link2, Check } from 'lucide-react';
+import { Play, Pause, Music, Share2, Link2, Check } from 'lucide-react';
 import { PlatformIcon } from '@/components/PlatformIcon';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
@@ -17,7 +17,6 @@ interface EpisodePlayerProps {
 export function EpisodePlayer({ episode }: EpisodePlayerProps) {
   const { state, actions } = useAudio();
   const { toast } = useToast();
-  const [volumeOpen, setVolumeOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   
@@ -25,7 +24,6 @@ export function EpisodePlayer({ episode }: EpisodePlayerProps) {
   const isThisEpisodeLoaded = state.src === episode.audioUrl;
   const isPlaying = isThisEpisodeLoaded && state.status === 'playing';
   const currentTime = isThisEpisodeLoaded ? state.currentTime : 0;
-  const volume = state.volume * 100;
   
   // Get the shareable URL for this episode
   const getShareUrl = () => {
@@ -130,11 +128,6 @@ export function EpisodePlayer({ episode }: EpisodePlayerProps) {
     actions.seek(newTime);
   };
 
-  const handleVolumeChange = (value: number[]) => {
-    const newVolume = value[0] / 100;
-    actions.setVolume(newVolume);
-  };
-
   const openSpotifyTrack = (spotifyId: string) => {
     window.open(`https://open.spotify.com/track/${spotifyId}`, '_blank');
   };
@@ -154,7 +147,7 @@ export function EpisodePlayer({ episode }: EpisodePlayerProps) {
   const progress = episode.duration > 0 ? (currentTime / episode.duration) * 100 : 0;
 
   return (
-    <div className="bg-black text-white min-h-screen pb-20">
+    <div className="bg-black text-white min-h-screen">
       {/* Header */}
       <div className="p-6 border-b border-gray-800">
         <div className="max-w-4xl mx-auto flex items-center justify-between">
@@ -247,6 +240,7 @@ export function EpisodePlayer({ episode }: EpisodePlayerProps) {
               <button
                 onClick={handlePlayPause}
                 data-testid="button-play-episode"
+                aria-label={isPlaying ? "Pause this episode" : "Play this episode"}
                 className="absolute inset-0 hidden group-hover:flex items-center justify-center bg-black/0 hover:bg-black/60 transition-all"
               >
                 <div className="w-20 h-20 rounded-full bg-navy hover:bg-navy-dark flex items-center justify-center transition-all transform hover:scale-110 shadow-lg">
@@ -272,6 +266,28 @@ export function EpisodePlayer({ episode }: EpisodePlayerProps) {
               {episode.artworkCredit && (
                 <p className="text-gray-500 text-xs mb-4 font-mono">Artwork: {episode.artworkCredit}</p>
               )}
+              <div data-testid="episode-player-controls" className="flex items-center gap-4 mb-4">
+                <Button
+                  onClick={handlePlayPause}
+                  className="h-12 w-12 shrink-0 rounded-full bg-white text-black hover:bg-gray-200"
+                  data-testid="button-play-pause-controls"
+                  aria-label={isPlaying ? "Pause this episode" : "Play this episode"}
+                >
+                  {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5 ml-0.5" />}
+                </Button>
+                <Slider
+                  value={[progress]}
+                  onValueChange={handleSeek}
+                  max={100}
+                  step={0.1}
+                  disabled={!isThisEpisodeLoaded}
+                  className="flex-1 cursor-pointer data-[disabled]:opacity-40"
+                  aria-label="Position in episode"
+                />
+                <span className="shrink-0 text-sm font-mono text-gray-300 tabular-nums">
+                  {formatTime(currentTime)} / {formatTime(episode.duration)}
+                </span>
+              </div>
               {episode.description && (
                 <p className="text-gray-400 text-sm mb-4 leading-relaxed">
                   {episode.description}
@@ -294,7 +310,7 @@ export function EpisodePlayer({ episode }: EpisodePlayerProps) {
       {/* Current Track Display - disabled for now */}
 
       {/* Tracklist */}
-      <div className="p-6 pb-32">
+      <div className="p-6 pb-12">
         <div className="max-w-4xl mx-auto">
           <div className="flex items-center gap-4 mb-6">
             <h3 className="font-display font-black uppercase text-2xl tracking-wide text-white">Tracklist</h3>
@@ -367,103 +383,6 @@ export function EpisodePlayer({ episode }: EpisodePlayerProps) {
         </div>
       </div>
 
-      {/* Audio Controls - Fixed Bottom */}
-      <div 
-        data-testid="episode-player-controls"
-        className="fixed bottom-0 left-0 right-0 bg-black/95 backdrop-blur-lg border-t border-gray-800 p-4 z-[60]"
-      >
-        <div className="max-w-4xl mx-auto">
-          {/* Progress Bar */}
-          <div className="mb-3">
-            <Slider
-              value={[progress]}
-              onValueChange={handleSeek}
-              max={100}
-              step={0.1}
-              className="w-full cursor-pointer"
-            />
-          </div>
-
-          {/* Controls Row */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              {/* Play/Pause */}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handlePlayPause}
-                className="text-white hover:text-navy hover:bg-gray-900 transition-colors"
-                data-testid="button-play-pause-controls"
-              >
-                {isPlaying ? <Pause className="h-6 w-6" /> : <Play className="h-6 w-6" />}
-              </Button>
-
-              {/* Time Display */}
-              <div className="flex items-center gap-2 text-sm font-mono">
-                <span className="text-white">{formatTime(currentTime)}</span>
-                <span className="text-gray-600">/</span>
-                <span className="text-gray-400">{formatTime(episode.duration)}</span>
-              </div>
-              
-              {/* Persistent playback indicator */}
-              {isThisEpisodeLoaded && (
-                <span className="text-xs text-sky-400 font-mono hidden sm:inline">
-                  Browse the site while listening
-                </span>
-              )}
-            </div>
-
-            {/* Volume Control - Vertical SoundCloud-style Popover */}
-            <Popover open={volumeOpen} onOpenChange={setVolumeOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-white hover:text-sky-400 transition-colors"
-                  data-testid="button-volume-episode"
-                  aria-label={`Volume ${volume}%`}
-                >
-                  {volume === 0 ? (
-                    <VolumeX className="h-5 w-5" />
-                  ) : (
-                    <Volume2 className="h-5 w-5" />
-                  )}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent 
-                side="top" 
-                align="center"
-                className="w-12 p-2 bg-gray-900/95 backdrop-blur-sm border-gray-700"
-              >
-                <div className="flex flex-col items-center gap-2">
-                  {/* Volume Percentage */}
-                  <div className="text-xs font-mono text-white font-bold">
-                    {volume}%
-                  </div>
-                  
-                  {/* Vertical Slider */}
-                  <div className="h-[100px] flex items-center">
-                    <Slider
-                      value={[volume]}
-                      onValueChange={handleVolumeChange}
-                      max={100}
-                      step={1}
-                      orientation="vertical"
-                      className="h-full"
-                      aria-label="Volume control"
-                      data-testid="slider-volume-vertical"
-                      style={{
-                        writingMode: 'bt-lr' as any,
-                        WebkitAppearance: 'slider-vertical' as any,
-                      }}
-                    />
-                  </div>
-                </div>
-              </PopoverContent>
-            </Popover>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }

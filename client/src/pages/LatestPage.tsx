@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Play, Calendar, User, Music, Clock, ListMusic, ExternalLink } from "lucide-react";
 import { PlatformIcon } from "@/components/PlatformIcon";
-import StickyRadioPlayer from "@/components/StickyRadioPlayer";
 import Navigation from "@/components/Navigation";
 import PublicMixCard from "@/components/PublicMixCard";
 import FeaturedHero from "@/components/FeaturedHero";
@@ -177,7 +176,6 @@ export default function LatestPage() {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-white dark:bg-black text-black dark:text-white">
-        <StickyRadioPlayer />
         <Navigation />
         <div className="max-w-7xl mx-auto px-4 py-12">
           <div className="text-center py-12">
@@ -190,7 +188,6 @@ export default function LatestPage() {
 
   return (
     <div className="min-h-screen bg-white text-black">
-      <StickyRadioPlayer />
       <Navigation />
       <main className="max-w-7xl mx-auto px-4">
         {/* Back Navigation */}
