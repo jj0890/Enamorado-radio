@@ -1234,6 +1234,7 @@ export class FileStorage implements IStorage {
       ...admin,
       id: this.nextId++,
       radioRole: admin.radioRole ?? null,
+      residentId: admin.residentId ?? null,
       createdAt: new Date(),
       role: admin.role || 'admin',
       displayName: admin.displayName ?? null,

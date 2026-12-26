@@ -11,7 +11,7 @@ import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
 import {
-  admins, episodes, episodeSubmissions, schedule, showHosts, shows, type EpisodeSubmission,
+  admins, episodes, episodeSubmissions, residents, schedule, showHosts, shows, type EpisodeSubmission,
 } from "../../shared/schema";
 import type { StaffSession } from "../adminAuth";
 import { publicFilesDir, submissionsDir } from "../filePaths";
@@ -83,11 +83,23 @@ const handle = (fn: (req: Request, res: Response) => Promise<unknown>) => async 
 const hostedShows = async (adminId: number) =>
   (await db.select().from(showHosts).where(eq(showHosts.adminId, adminId))).map(h => h.showId);
 
-/** A DJ reaches a recording only through a programme they currently host. */
+/**
+ * The resident profile this account signs in for, while that profile is switched on. Work sent
+ * from the old resident pages carries only the profile's id.
+ */
+async function residentOf(account: StaffSession) {
+  if (!account.residentId) return null;
+  const [profile] = await db.select().from(residents).where(eq(residents.id, account.residentId));
+  return profile && profile.isActive !== false ? profile : null;
+}
+
+/** A DJ reaches a recording through a programme they currently host, or their resident profile. */
 async function reachable(req: Request): Promise<EpisodeSubmission> {
   const [row] = await db.select().from(episodeSubmissions).where(eq(episodeSubmissions.id, id(req)));
   const account = me(req);
-  const allowed = row && (isProducer(account) || (row.showId !== null && (await hostedShows(account.id)).includes(row.showId)));
+  const allowed = row && (isProducer(account)
+    || (row.showId !== null && (await hostedShows(account.id)).includes(row.showId))
+    || (row.residentId !== null && row.residentId === (await residentOf(account))?.id));
   // The same answer for "not yours" and "does not exist"
   if (!allowed) throw new Refused(404, "Recording not found");
   return row;
@@ -125,7 +137,12 @@ export function submissionView(row: EpisodeSubmission, producer: boolean) {
 const slotFor = async (submissionId: number) =>
   (await db.select().from(schedule).where(eq(schedule.submissionId, submissionId)))[0];
 
-const submitter = (row: EpisodeSubmission) => [row.submittedBy];
+/** Who to tell about a recording: whoever sent it, or the account of the resident who did. */
+async function submitterId(row: EpisodeSubmission) {
+  if (row.submittedBy || !row.residentId) return row.submittedBy;
+  const [account] = await db.select().from(admins).where(and(eq(admins.residentId, row.residentId), eq(admins.active, true)));
+  return account?.id ?? null;
+}
 
 function uploader(kinds: string[], destination: string, megabytes: number) {
   return multer({
@@ -154,16 +171,19 @@ export function registerRadioDesk(app: Express) {
     const account = me(req);
     const producer = isProducer(account);
     const mine = producer ? null : await hostedShows(account.id);
+    const profile = await residentOf(account);
     const own = (column: typeof shows.id | typeof episodeSubmissions.showId | typeof schedule.showId) =>
       mine === null ? undefined : inArray(column, mine.concat(0));
+    const ownWork = (table: typeof episodeSubmissions | typeof schedule) =>
+      mine === null || !profile ? own(table.showId) : or(own(table.showId), eq(table.residentId, profile.id));
 
     const [programmes, links, people, slots, submissions] = await Promise.all([
       db.select().from(shows).where(own(shows.id)).orderBy(asc(shows.title)),
       db.select().from(showHosts),
       db.select().from(admins),
-      db.select().from(schedule).where(and(own(schedule.showId), mine === null ? undefined : or(eq(schedule.status, "scheduled"), eq(schedule.status, "completed"))))
+      db.select().from(schedule).where(and(ownWork(schedule), mine === null ? undefined : or(eq(schedule.status, "scheduled"), eq(schedule.status, "completed"))))
         .orderBy(asc(schedule.scheduledAt)),
-      db.select().from(episodeSubmissions).where(own(episodeSubmissions.showId)).orderBy(desc(episodeSubmissions.id)).limit(200),
+      db.select().from(episodeSubmissions).where(ownWork(episodeSubmissions)).orderBy(desc(episodeSubmissions.id)).limit(200),
     ]);
     const archived = submissions.map(s => s.archiveEpisodeId).filter((v): v is number => v !== null);
     const public_ = new Set(archived.length
@@ -173,6 +193,11 @@ export function registerRadioDesk(app: Express) {
 
     res.json({
       me: { id: account.id, producer },
+      // Their own live-streaming details, and nobody else's
+      streaming: profile && {
+        username: profile.azuracastUsername, password: profile.azuracastPassword,
+        mountPoint: profile.mountPoint, canGoLive: profile.canGoLive !== false,
+      },
       programmes: programmes.map(show => ({
         ...show,
         hosts: links.filter(l => l.showId === show.id)
@@ -278,7 +303,7 @@ export function registerRadioDesk(app: Express) {
       format: (chosen?.format as string) ?? input.format,
       broadcastDate: input.broadcastDate ?? chosen?.scheduledAt ?? null,
       showId: show.id, seriesTitle: show.title, genre: show.genre || "Radio",
-      residentName: account.displayName, submittedBy: account.id, status: "draft",
+      residentName: account.displayName, submittedBy: account.id, residentId: (await residentOf(account))?.id ?? null, status: "draft",
     }).returning();
     if (chosen) await db.update(schedule).set({ submissionId: created.id }).where(eq(schedule.id, chosen.id));
     res.status(201).json(submissionView(created, isProducer(account)));
@@ -346,7 +371,7 @@ export function registerRadioDesk(app: Express) {
     if (row.status !== "pending") throw new Refused(409, "Only a recording waiting for approval can be reviewed");
     if (decision !== "approve" && !feedback) throw new Refused(400, "Say what needs to change");
     // The older resident page can't reopen a submission, so a change request would strand it
-    if (decision === "changes" && !row.submittedBy) throw new Refused(409, "Sent from the resident page: approve it, or decline it with a reason");
+    if (decision === "changes" && !(await submitterId(row))) throw new Refused(409, "Sent from the resident page: approve it, or decline it with a reason");
     const status = { approve: "approved", changes: "changes-requested", reject: "rejected" }[decision];
     const updated = await move(row, {
       status, feedback: decision === "approve" ? null : feedback,
@@ -354,7 +379,7 @@ export function registerRadioDesk(app: Express) {
       reviewedAt: new Date(), reviewedBy: me(req).user,
     });
     const outcome = { approve: "was approved", changes: "needs changes", reject: "was not accepted" }[decision];
-    await notify(db, { to: submitter(row), actorId: me(req).id, type: "feedback", message: `"${row.title}" ${outcome}`, link: DESK });
+    await notify(db, { to: [await submitterId(row)], actorId: me(req).id, type: "feedback", message: `"${row.title}" ${outcome}`, link: DESK });
     res.json(submissionView(updated, true));
   }));
 
@@ -396,7 +421,7 @@ export function registerRadioDesk(app: Express) {
     if (!startsAt || startsAt > new Date()) throw new Refused(409, "Its air time hasn't arrived yet");
     const updated = await move(row, { status: "aired", airedAt: startsAt, scheduledAirDate: startsAt, airedConfirmedBy: me(req).user });
     if (booked) await db.update(schedule).set({ status: "completed", liveStatus: "completed" }).where(eq(schedule.id, booked.id));
-    await notify(db, { to: submitter(row), actorId: me(req).id, type: "published", message: `"${row.title}" was confirmed as aired`, link: DESK });
+    await notify(db, { to: [await submitterId(row)], actorId: me(req).id, type: "published", message: `"${row.title}" was confirmed as aired`, link: DESK });
     res.json(submissionView(updated, true));
   }));
 
@@ -415,7 +440,7 @@ export function registerRadioDesk(app: Express) {
     if (!row.rightsConfirmed) throw new Refused(409, "The host hasn't confirmed the permissions for this recording");
     const show = row.showId ? (await db.select().from(shows).where(eq(shows.id, row.showId)))[0] : undefined;
     const fields = {
-      title: row.title, description: row.description, hostName: row.residentName, hostId: row.submittedBy,
+      title: row.title, description: row.description, hostName: row.residentName, hostId: await submitterId(row),
       seriesTitle: show?.title ?? row.seriesTitle, showId: row.showId, guests: row.guests,
       airDate: row.airedAt!, duration: row.duration ?? 0, genre: row.genre, tags: row.tags,
       artworkUrl: row.coverArtUrl ?? show?.artworkUrl, artworkCredit: row.artworkCredit,
@@ -431,7 +456,7 @@ export function registerRadioDesk(app: Express) {
       await db.update(episodes).set({ audioUrl: `/api/episodes/${made.id}/audio` }).where(eq(episodes.id, made.id));
       await move(row, { archiveEpisodeId: made.id });
     }
-    await notify(db, { to: submitter(row), actorId: me(req).id, type: "published", message: `"${row.title}" is in the archive`, link: `/episode/${episodeId}` });
+    await notify(db, { to: [await submitterId(row)], actorId: me(req).id, type: "published", message: `"${row.title}" is in the archive`, link: `/episode/${episodeId}` });
     res.json({ episodeId });
   }));
 

@@ -88,6 +88,22 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
 - **Ongoing schema changes:** there is no `migrations/` directory. Until the project adopts
   `drizzle-kit generate` + `migrate`, treat `db:push` as bootstrap-only and review diffs by hand.
 
+### Moving residents onto staff accounts
+
+Residents sign in with staff accounts. The old resident sign-in is shut unless
+`RESIDENT_LEGACY_LOGIN=on`, and profiles, show relationships and submissions are unchanged.
+
+1. Run `npm run db:upgrade` **before** starting this version: it adds `admins.resident_id`, and
+   sign-in fails without it.
+2. In Admin → Staff → Residents, invite each person (or link the account they already have) and send
+   them the one-time link. Inviting creates a DJ account and makes them host of their show.
+3. While people are still moving you may set `RESIDENT_LEGACY_LOGIN=on`. It stays shut for anyone who
+   has chosen a new password.
+4. When every resident shows "active", remove the variable.
+
+The old resident passwords remain in the `residents` table, unused while the variable is unset.
+Clearing them is a separate, deliberate step once you are satisfied with the move.
+
 ## 5. Storage
 
 | Data | Where it lives |

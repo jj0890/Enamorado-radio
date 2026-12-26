@@ -11,7 +11,8 @@ import { oembedService } from "./oembedProxy";
 import { requireAdmin, loginAdmin, logoutAdmin, checkAuth, whoamiHandler } from "./adminAuth";
 import { signupHandler, loginHandler, logoutHandler, meHandler } from "./userAuth";
 import userRoutes from "./userRoutes";
-import { requireResident, loginResident, logoutResident, checkResidentAuth } from "./residentAuth";
+import { requireResident, loginResident, logoutResident, checkResidentAuth, legacyLoginEnabled } from "./residentAuth";
+import { NO_PASSWORD } from "./staff/passwords";
 import { requireRole } from "./roleAuth";
 import { musicbrainzService } from "./musicbrainzService";
 import { backupManager } from "./backupManager";
@@ -57,6 +58,8 @@ import { sendToStation, TransferBusy } from "./radio/transfer";
 import { currentAccount } from "./adminAuth";
 import { notify } from "./notifications/inbox";
 import { db } from "./db";
+import { eq } from "drizzle-orm";
+import { admins } from "@shared/schema";
 import { publicFilesDir, submissionsDir, uploadsDir } from "./filePaths";
 
 /** Where a booked time stands by the clock alone. Whether it played is a separate, human, fact. */
@@ -124,6 +127,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/resident/logout', logoutResident);
   app.get('/api/resident/auth', checkResidentAuth(storage));
   
+  const withoutPassword = <T extends { password?: unknown }>({ password, ...resident }: T) => resident;
+
   // =================
   // RESIDENT DATA ROUTES
   // =================
@@ -144,7 +149,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: 'resident not found' });
       }
       
-      res.json(resident);
+      res.json(withoutPassword(resident));
     } catch (error) {
       console.error('Error fetching resident:', error);
       res.status(500).json({ error: 'failed to fetch resident' });
@@ -235,7 +240,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/api/admin/residents', requireRole('admin'), async (req, res) => {
     try {
       const residents = await storage.getResidents({});
-      res.json(residents);
+      res.json(residents.map(withoutPassword));
     } catch (error) {
       console.error('Error fetching residents:', error);
       res.status(500).json({ error: 'failed to fetch residents' });
@@ -252,8 +257,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (azuracastService.isStreamerManagementConfigured()) {
         try {
           const streamerResponse = await azuracastService.createStreamer({
-            streamer_username: req.body.username,
-            streamer_password: req.body.password,
+            streamer_username: req.body.azuracastUsername || req.body.username,
+            streamer_password: req.body.azuracastPassword || req.body.password,
             display_name: req.body.name,
             comments: `Auto-created for resident: ${req.body.name}`,
             is_active: true,
@@ -270,11 +275,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const newResident = await storage.createResident({
         ...req.body,
+        // Nobody signs in with a profile password unless the old sign-in is deliberately open
+        password: (legacyLoginEnabled() && req.body.password) || NO_PASSWORD,
         azuracastStreamerId,
         azuracastAutoCreated,
       });
 
-      res.json(newResident);
+      res.json(withoutPassword(newResident));
     } catch (error) {
       console.error('Error creating resident:', error);
       res.status(500).json({ error: 'failed to create resident' });
@@ -285,8 +292,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.patch('/api/admin/residents/:id', requireRole('admin'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const updatedResident = await storage.updateResident(id, req.body);
-      res.json(updatedResident);
+      const { password, ...updates } = req.body;
+      if (legacyLoginEnabled() && password) updates.password = password;
+      const updatedResident = await storage.updateResident(id, updates);
+      res.json(withoutPassword(updatedResident));
     } catch (error) {
       console.error('Error updating resident:', error);
       res.status(500).json({ error: 'failed to update resident' });
@@ -300,6 +309,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Get resident to check if we need to delete from AzuraCast
       const resident = await storage.getResidentById(id);
+      
+      const [linked] = await db.select().from(admins).where(eq(admins.residentId, id));
+      if (linked) {
+        return res.status(409).json({ error: 'This resident has a staff account. Deactivate it, or switch the profile off, so their credits stay.' });
+      }
       
       // Delete from AzuraCast if auto-created
       if (resident?.azuracastStreamerId && resident?.azuracastAutoCreated && azuracastService.isStreamerManagementConfigured()) {

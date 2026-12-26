@@ -345,6 +345,8 @@ describe("what the journey doesn't cover", () => {
       residentId: b.id, residentName: "Resident B", title: "B's show", genre: "house",
       audioFilePath: "/private/b.mp3", audioFileName: "b.mp3", audioFileSize: 1, adminNotes: "staff only",
     });
+    // The old sign-in is retired; these checks cover it for the period it may be reopened
+    process.env.RESIDENT_LEGACY_LOGIN = "on";
     const login = await realFetch(base + "/api/resident/login", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: "res-a", password: "res-a-password" }),
     });
@@ -352,6 +354,7 @@ describe("what the journey doesn't cover", () => {
     expect((await call("GET", `/api/resident/episodes?residentId=${b.id}`, cookie)).body).toEqual([]);
     const own = await call("GET", `/api/resident/episodes?residentId=${a.id}`, cookie);
     expect(own.status).toBe(200);
+    delete process.env.RESIDENT_LEGACY_LOGIN;
   });
 
   it("lets a producer decide a resident's submission and returns no error afterwards", async () => {

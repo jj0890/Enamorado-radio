@@ -1,6 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { IStorage } from './storage';
+import { eq } from 'drizzle-orm';
+import { db } from './db';
+import { admins } from '../shared/schema';
+import { NO_PASSWORD } from './staff/passwords';
 
 const RESIDENT_COOKIE = 'radio_resident';
 const SESSION_SECRET = process.env.SESSION_SECRET || 'change-me-in-production';
@@ -41,8 +45,26 @@ function verifySessionToken(token: string): { residentId: number; username: stri
   }
 }
 
+/**
+ * The separate resident sign-in is retired: residents are invited to staff accounts instead.
+ * RESIDENT_LEGACY_LOGIN=on reopens it while people move over. Even then it stays shut for
+ * anyone who has already set up their new account.
+ */
+export const legacyLoginEnabled = () => process.env.RESIDENT_LEGACY_LOGIN === 'on';
+
+export const RETIRED = 'Resident sign-in has moved. Ask an administrator for an invitation, then sign in at /admin.';
+
+async function hasMoved(residentId: number) {
+  const [account] = await db.select().from(admins).where(eq(admins.residentId, residentId));
+  return !!account && account.password !== NO_PASSWORD;
+}
+
 // Resident authentication middleware
-export function requireResident(req: Request, res: Response, next: NextFunction) {
+export async function requireResident(req: Request, res: Response, next: NextFunction) {
+  if (!legacyLoginEnabled()) {
+    res.clearCookie(RESIDENT_COOKIE);
+    return res.status(410).json({ error: RETIRED });
+  }
   const token = req.cookies?.[RESIDENT_COOKIE];
   
   if (!token) {
@@ -55,6 +77,10 @@ export function requireResident(req: Request, res: Response, next: NextFunction)
     return res.status(401).json({ error: 'unauthorized' });
   }
   
+  if (await hasMoved(session.residentId)) {
+    res.clearCookie(RESIDENT_COOKIE);
+    return res.status(410).json({ error: RETIRED });
+  }
   (req as any).resident = session;
   next();
 }
@@ -62,6 +88,7 @@ export function requireResident(req: Request, res: Response, next: NextFunction)
 // Login endpoint
 export function loginResident(storage: IStorage) {
   return async (req: Request, res: Response) => {
+    if (!legacyLoginEnabled()) return res.status(410).json({ error: RETIRED });
     const { username, password } = req.body;
     
     if (!username || !password) {
@@ -80,10 +107,12 @@ export function loginResident(storage: IStorage) {
       return res.status(403).json({ error: 'account disabled' });
     }
     
-    // Verify password (currently plaintext - TODO: hash in production)
-    if (resident.password !== password.trim()) {
+    // Old passwords are stored as typed, which is why this door is shut by default
+    const digest = (value: string) => createHmac('sha256', SESSION_SECRET).update(value).digest();
+    if (resident.password === NO_PASSWORD || !timingSafeEqual(digest(resident.password), digest(password.trim()))) {
       return res.status(401).json({ error: 'invalid credentials' });
     }
+    if (await hasMoved(resident.id)) return res.status(410).json({ error: RETIRED });
     
     const token = createSessionToken(resident.id, resident.username);
     res.cookie(RESIDENT_COOKIE, token, {
@@ -106,6 +135,7 @@ export function logoutResident(_req: Request, res: Response) {
 // Check if resident is already authenticated
 export function checkResidentAuth(storage: IStorage) {
   return async (req: Request, res: Response) => {
+    if (!legacyLoginEnabled()) return res.json({ authenticated: false, retired: true });
     const token = req.cookies?.[RESIDENT_COOKIE];
     
     if (!token) {
@@ -120,7 +150,7 @@ export function checkResidentAuth(storage: IStorage) {
     
     // Verify resident still exists and is active
     const resident = await storage.getResidentById(session.residentId);
-    if (!resident || !resident.isActive) {
+    if (!resident || !resident.isActive || await hasMoved(resident.id)) {
       res.clearCookie(RESIDENT_COOKIE);
       return res.json({ authenticated: false });
     }

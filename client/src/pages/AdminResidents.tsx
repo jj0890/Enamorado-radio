@@ -262,12 +262,11 @@ INSTRUCTIONS:
                     <FormField
                       control={form.control}
                       name="password"
-                      rules={editingResident ? {} : { required: 'Password is required' }}
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Password{editingResident ? '' : '*'}</FormLabel>
+                          <FormLabel>Old sign-in password</FormLabel>
                           <FormControl>
-                            <Input {...field} type="password" placeholder={editingResident ? 'Leave blank to keep current' : 'Enter password'} data-testid="input-password" />
+                            <Input {...field} type="password" placeholder="Not needed: invite them from Staff" data-testid="input-password" />
                           </FormControl>
                           <FormMessage />
                         </FormItem>

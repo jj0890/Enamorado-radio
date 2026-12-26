@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import StreamingGuide from "@/components/StreamingGuide";
 import { staffApi, whoamiQuery } from "@/lib/staffApi";
 
 interface Track { time?: string; artist: string; title: string }
@@ -27,8 +28,10 @@ interface Slot {
   id: number; showId: number | null; title: string; scheduledAt: string; duration: number;
   format: string; status: string; submissionId: number | null;
 }
+interface Streaming { username: string; password: string; mountPoint: string; canGoLive: boolean }
 interface Desk {
   me: { id: number; producer: boolean };
+  streaming: Streaming | null;
   programmes: Programme[]; slots: Slot[]; submissions: Recording[];
   people: { id: number; name: string; radioRole: string | null }[];
 }
@@ -87,6 +90,27 @@ function useAction() {
     run: (action: () => Promise<unknown>, done?: string) =>
       mutation.mutate(action, { onSuccess: () => { if (done) toast({ title: done }); } }),
   };
+}
+
+/** The signed-in resident's own connection details for going live. */
+function LiveDetails({ streaming }: { streaming: Streaming }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <section data-testid="live-details">
+      <h2 className={heading}>Going live</h2>
+      <div className={`${card} space-y-3`}>
+        <dl className="grid gap-2 sm:grid-cols-3 text-sm">
+          <div><dt className="text-gray-500">Username</dt><dd className="font-mono break-all">{streaming.username}</dd></div>
+          <div><dt className="text-gray-500">Streaming password</dt><dd className="font-mono break-all">{shown ? streaming.password : "••••••••"}</dd></div>
+          <div><dt className="text-gray-500">Mount point</dt><dd className="font-mono break-all">{streaming.mountPoint}</dd></div>
+        </dl>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => setShown(!shown)}>{shown ? "Hide password" : "Show password"}</Button>
+          <StreamingGuide credentials={{ azuracastUsername: streaming.username, azuracastPassword: streaming.password, mountPoint: streaming.mountPoint }} />
+        </div>
+      </div>
+    </section>
+  );
 }
 
 export default function RadioDesk({ onLogout }: { onLogout: () => void }) {
@@ -193,6 +217,8 @@ export default function RadioDesk({ onLogout }: { onLogout: () => void }) {
             </>}
 
         <Programmes desk={desk} producer={producer} onStart={start} />
+
+        {desk?.streaming?.canGoLive && <LiveDetails streaming={desk.streaming} />}
       </div>
     </main>
   );

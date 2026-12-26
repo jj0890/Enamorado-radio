@@ -48,6 +48,21 @@ export default function ResidentAuthWrapper() {
     );
   }
 
+  // The separate resident sign-in is retired unless the server has reopened it
+  if ((authData as { retired?: boolean } | undefined)?.retired) {
+    return (
+      <div className="min-h-screen bg-[#FEFCF9] flex items-center justify-center p-6">
+        <div className="max-w-sm text-center space-y-3">
+          <h1 className="text-xl font-bold font-mono text-navy">Resident sign-in has moved</h1>
+          <p className="text-gray-600 text-sm">
+            Residents now use the same sign-in as the rest of the team. If you don't have an invitation yet, ask an administrator for one.
+          </p>
+          <a href="/admin" className="inline-block bg-navy text-white rounded-md px-4 py-2 text-sm font-medium">Sign in</a>
+        </div>
+      </div>
+    );
+  }
+
   // Not authenticated - show login
   if (authData?.authenticated !== true) {
     return <ResidentLogin onLogin={handleLogin} />;

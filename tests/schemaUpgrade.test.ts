@@ -19,6 +19,11 @@ describe("upgrading an existing database", () => {
     for (const statement of statements) expect(statement).toMatch(/^(CREATE (TABLE|INDEX|UNIQUE INDEX) |ALTER TABLE "\w+" ADD )/);
     for (const statement of statements) await pg.query(statement);
 
+    // A new column arrives with its rules: the account-to-resident link stays one-to-one
+    const rules = statements.filter(x => x.includes('("resident_id")') && x.startsWith('ALTER TABLE "admins" ADD CONSTRAINT'));
+    expect(rules.some(x => x.includes("UNIQUE"))).toBe(true);
+    expect(rules.some(x => x.includes("FOREIGN KEY") && x.includes("ON DELETE set null"))).toBe(true);
+
     expect((await query("select active, session_version from admins")).rows).toEqual([{ active: true, session_version: 0 }]);
     expect((await query("select status, assigned_to, editorial_notes, version, assignee_id from editorial_projects")).rows)
       .toEqual([{ status: "copy-edit", assigned_to: "Jamie", editorial_notes: "keep me", version: 1, assignee_id: null }]);
