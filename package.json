@@ -13,8 +13,10 @@
     "db:push": "drizzle-kit push",
     "db:upgrade": "tsx server/upgradeDatabase.ts",
     "db:verify": "tsx server/verifyDatabase.ts",
+    "release": "npm run db:upgrade && npm run db:verify",
     "files:verify": "tsx server/verifyFiles.ts",
     "test": "vitest run",
+    "test:startup": "node scripts/smoke-production.mjs",
     "db:import-local": "tsx server/importLocalCollections.ts"
   },
   "dependencies": {

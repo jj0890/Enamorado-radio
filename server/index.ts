@@ -28,7 +28,9 @@ import { uploadViaSftp, rescanLibrary, ensurePlaylist, addMediaToPlaylist, creat
 import fetch from 'node-fetch';
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
-import { startScheduler } from "./cron/scheduler";
+import { schedulerAlive, startScheduler } from "./cron/scheduler";
+import { createReadiness } from "./readiness";
+import { pool } from "./db";
 import { streamProxyHandler } from "./streamProxy";
 import { validateAdminCredentials } from "./adminAuth";
 import { publicFilesDir, uploadsDir, usesExternalFiles, storageProblem } from "./filePaths";
@@ -135,6 +137,13 @@ const upload = multer({
 
 // Health check endpoint
 app.get('/health', (_req, res) => res.json({ ok: true }));
+
+// Readiness: 503 while the database, its structure, storage or the scheduler is not working
+const readiness = createReadiness({ query: sql => pool.query(sql), schedulerAlive });
+app.get('/ready', async (_req, res) => {
+  const result = await readiness();
+  res.status(result.ok ? 200 : 503).set('Cache-Control', 'no-store').json(result);
+});
 
 // Upload mix file to AzuraCast
 app.post('/api/mix/upload', requireRole('admin'), upload.single('file'), async (req, res) => {
