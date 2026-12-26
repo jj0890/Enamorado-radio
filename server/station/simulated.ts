@@ -46,7 +46,7 @@ export function createStation() {
 
     async fetch(url: string, init: RequestInit = {}): Promise<Response> {
       const method = init.method ?? "GET";
-      const route = url.slice(STATION_URL.length).replace(/^\/api\/station\/1\//, "");
+      const route = url.slice(STATION_URL.length).replace(/^\/api\/station\/(1|simulated)\//, "");
       station.calls.push(`${method} ${route}`);
       const body = init.body ? JSON.parse(String(init.body)) : undefined;
       const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
@@ -66,6 +66,7 @@ export function createStation() {
       if (method === "GET" && route.startsWith("/api/nowplaying")) {
         return json({ now_playing: null, live: { is_live: false, streamer_name: "" }, listeners: { current: 0 } });
       }
+      if (method === "POST" && (route === "backend/skip" || route === "backend/disconnect")) return json({ success: true });
       if (method === "GET" && route === "playlists") return json(station.playlists);
       if (method === "POST" && route === "playlists") {
         if (station.takes("playlist")) return json({ message: "Server error" }, 500);

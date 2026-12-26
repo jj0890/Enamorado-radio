@@ -1,10 +1,7 @@
 import { stationSettings } from './station/config';
-import { openStationSftp, stationFetch } from './station/client';
+import { openStationSftp, stationFetch, stationMediaDir } from './station/client';
 import path from 'path';
 import fs from 'fs';
-
-// Clean community mixes folder structure
-const COMMUNITY_DIR = '/var/azuracast/stations/enamorado_radio/media/Community Mixes';
 
 function buildAzuraFilename(artist: string, title: string, d = new Date()) {
   const y = d.getFullYear();
@@ -25,7 +22,7 @@ export class AzuraCastIntegration {
       throw new Error(`Local file not found: ${localPath}`);
     }
 
-    const targetDir = COMMUNITY_DIR;
+    const targetDir = `${stationMediaDir()}/Community Mixes`;
     const remotePath = `${targetDir}/${fileName}`;
 
     const sftp = await openStationSftp();

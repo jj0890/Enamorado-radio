@@ -6,11 +6,13 @@ import path from "path";
 import type { AddressInfo } from "net";
 
 // Every way the app can reach a station, tried against a copy that may not change one.
-const doors = vi.hoisted(() => ({ sftp: [] as any[] }));
+const doors = vi.hoisted(() => ({ sftp: [] as any[], paths: [] as string[] }));
 vi.mock("ssh2-sftp-client", () => ({
   default: class {
     async connect(options: any) { doors.sftp.push(options); }
-    async mkdir() {} async put() {} async fastPut() {} async list() { return []; } async end() {}
+    async put(_from: string, to: string) { doors.paths.push(to); }
+    async fastPut(_from: string, to: string) { doors.paths.push(to); }
+    async mkdir() {} async list() { return []; } async end() {}
   },
 }));
 vi.mock("../server/storage", () => ({ storage: {} }));
@@ -30,6 +32,7 @@ function environment(vars: Record<string, string>) {
 beforeEach(() => {
   sent.length = 0;
   doors.sftp.length = 0;
+  doors.paths.length = 0;
   environment({});
   vi.stubGlobal("fetch", async (url: any, init?: RequestInit) => {
     sent.push({ url: String(url), method: init?.method ?? "GET" });
@@ -99,6 +102,10 @@ describe("a copy that may not change the station", () => {
     expect(writes().every(r => r.url.startsWith("http://test.station/"))).toBe(true);
     expect(doors.sftp.length).toBeGreaterThan(0);
     expect(doors.sftp.every(d => d.host === "test.station")).toBe(true);
+    // Every full upload path is inside the configured station's own folder
+    const absolute = doors.paths.filter(p => p.startsWith("/"));
+    expect(absolute.length).toBeGreaterThanOrEqual(4);
+    expect(absolute.filter(p => !p.startsWith("/var/azuracast/stations/s/media/"))).toEqual([]);
   });
 
   it("ignores a station address and key saved in the database", async () => {
@@ -128,6 +135,9 @@ describe("the code keeps one door to the station", () => {
 
   it("names the live station only in the module that guards it", () => {
     expect(containing(/24\.199\.109\.18/)).toEqual(["server/station/config.ts"]);
+  });
+  it("has no station name or number written into it", () => {
+    expect(containing(/enamorado_radio|stations\/[A-Za-z0-9_-]+\//)).toEqual([]);
   });
   it("reads station settings only there", () => {
     expect(containing(/process\.env\.(STATION_|AZURACAST_|AZ_SFTP|AZ_STREAM|AZ_STATION|SFTP_)/)).toEqual([]);

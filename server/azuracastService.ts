@@ -1,6 +1,6 @@
 import type Client from 'ssh2-sftp-client';
 import { stationSettings } from './station/config';
-import { openStationSftp, stationFetch, stationJson } from './station/client';
+import { openStationSftp, stationFetch, stationJson, stationMediaDir } from './station/client';
 import path from 'path';
 import { IStorage } from './storage';
 
@@ -80,8 +80,8 @@ export class AzuraCastService {
       
       // Try different media paths
       const possiblePaths = [
-        '/var/azuracast/stations/enamorado_radio/media/',
-        '/home/azuracast/stations/enamorado_radio/media/',
+        `${stationMediaDir()}/`,
+        `${stationMediaDir('/home/azuracast')}/`,
         '/media/',
         '/uploads/'
       ];

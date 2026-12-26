@@ -1,4 +1,5 @@
 import { stationFetch } from './station/client';
+import { stationSettings } from './station/config';
 import { storage } from './storage';
 import { azuracastService } from './azuracastService';
 import { MixSubmission } from '@shared/schema';
@@ -307,7 +308,7 @@ export class MixRouter {
    */
   private async triggerLibraryRescan(): Promise<void> {
     try {
-      const response = await stationFetch(`/api/admin/stations/1/files/rescan`, { method: 'POST' });
+      const response = await stationFetch(`/api/admin/stations/${stationSettings().stationId}/files/rescan`, { method: 'POST' });
       
       if (!response.ok) {
         console.log(`   ⚠️  Rescan API returned ${response.status}, continuing anyway`);

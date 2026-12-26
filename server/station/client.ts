@@ -56,3 +56,10 @@ export async function openStationSftp(): Promise<SftpClient> {
   }
   return sftp;
 }
+
+/** Where the configured station keeps its media. There is no built-in station name. */
+export function stationMediaDir(root = "/var/azuracast"): string {
+  const { shortName } = stationSettings();
+  if (!shortName) throw new StationUnavailable("Set AZURACAST_STATION_SLUG to the station's short name before uploading.");
+  return `${root}/stations/${shortName}/media`;
+}
