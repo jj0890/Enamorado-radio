@@ -67,6 +67,16 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
   npm run db:upgrade -- --dry-run
   npm run db:upgrade
   ```
+
+  Then check the result. `npm run db:verify` only reads: it compares tables, column types, required
+  fields, defaults, primary keys, unique rules, links between tables and indexes with what the code
+  expects. It exits 1 on a critical difference (stop the deployment) and 2 if it could not run.
+  `db:upgrade` adds what is missing but does not restore a lost rule on an existing column, so fix
+  those by hand, after a backup and after checking for rows that already break the rule.
+
+  ```bash
+  npm run db:verify
+  ```
   Use it instead of `db:push` here: `db:push` can propose unrelated changes, and on newer Postgres
   versions *(seen on 19 beta)* it fails while still exiting successfully. Existing articles keep their
   typed assignee names; an editor can attach an account to each when convenient.
