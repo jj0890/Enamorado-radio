@@ -335,10 +335,10 @@ export default function AdminStats({ onLogout, currentUser = "admin", userRole =
               data-testid="button-manage-backups"
             >
               <div className="text-sm font-medium text-gray-900">
-                Manage Backups
+                Backups
               </div>
               <div className="text-xs text-gray-600 mt-1">
-                System protection
+                Where data is protected
               </div>
             </button>
             

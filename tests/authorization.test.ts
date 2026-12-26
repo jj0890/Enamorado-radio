@@ -45,6 +45,8 @@ const ADMIN_WRITES = `
   post   /api/admin/danger/clear-all-mixes
   post   /api/admin/danger/clear-sessions
   post   /api/admin/danger/emergency-reset
+  post   /api/mix/publish
+  post   /api/mix/schedule
   post   /api/admin/backups
   post   /api/admin/backups/:backupId/restore
   delete /api/admin/backups/:backupId
@@ -424,7 +426,7 @@ describe("write routes", () => {
     // index.ts starts the server when imported, so its routes are checked in source
     const source = readFileSync("server/index.ts", "utf8");
     const writes = source.match(/app\.(post|put|patch|delete)\([^\n]*/g) ?? [];
-    expect(writes).toHaveLength(4);
+    expect(writes).toHaveLength(2);
     for (const line of writes) expect(line).toMatch(/^app\.\w+\('[^']+', requireRole\('admin'\), /);
   });
 });

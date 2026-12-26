@@ -23,7 +23,7 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs/promises';
 import cookieParser from 'cookie-parser';
-import { uploadViaSftp, rescanLibrary, ensurePlaylist, addMediaToPlaylist, createSchedule, getNowPlaying } from './azuracastHelpers';
+import { uploadViaSftp, rescanLibrary, getNowPlaying } from './azuracastHelpers';
 // @ts-ignore - No type definitions available
 import fetch from 'node-fetch';
 import { registerRoutes } from "./routes";
@@ -165,55 +165,6 @@ app.post('/api/mix/upload', requireRole('admin'), upload.single('file'), async (
     res.json({ ok: true, filename: finalFilename });
   } catch (err) {
     logger.error({ err }, 'Upload to AzuraCast failed');
-    res.status(500).json({ ok: false, error: (err as Error).message });
-  }
-});
-
-// Publish mix to playlist
-app.post('/api/mix/publish', requireRole('admin'), async (req, res) => {
-  try {
-    const { show_slug, filenames } = req.body;
-    
-    if (!show_slug || !Array.isArray(filenames) || filenames.length === 0) {
-      return res.status(400).json({ ok: false, error: 'show_slug and filenames[] required' });
-    }
-    
-    const playlistName = `show__${show_slug}`;
-    const playlist = await ensurePlaylist(playlistName);
-    await addMediaToPlaylist(playlist.id, filenames);
-    
-    log(`Added ${filenames.length} files to playlist: ${playlistName}`);
-    res.json({ ok: true, playlist_id: playlist.id });
-  } catch (err) {
-    logger.error({ err }, 'Failed to publish to playlist');
-    res.status(500).json({ ok: false, error: (err as Error).message });
-  }
-});
-
-// Schedule playlist
-app.post('/api/mix/schedule', requireRole('admin'), async (req, res) => {
-  try {
-    const { playlist_id, show_slug, days, start, end, loopOnce = true } = req.body;
-    
-    let playlistId = playlist_id;
-    if (!playlistId && show_slug) {
-      const playlist = await ensurePlaylist(`show__${show_slug}`);
-      playlistId = playlist.id;
-    }
-    
-    if (!playlistId || !Array.isArray(days) || !start || !end) {
-      return res.status(400).json({ 
-        ok: false, 
-        error: 'playlist_id/show_slug, days[], start, end required' 
-      });
-    }
-    
-    const schedule = await createSchedule(playlistId, days, start, end, loopOnce);
-    
-    log(`Created schedule for playlist ${playlistId}: ${days.join(',')} ${start}-${end}`);
-    res.json({ ok: true, schedule });
-  } catch (err) {
-    logger.error({ err }, 'Failed to create schedule');
     res.status(500).json({ ok: false, error: (err as Error).message });
   }
 });

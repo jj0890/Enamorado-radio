@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import AdminShell from "@/components/admin/AdminShell";
+import { useStation } from "@/lib/station";
 import ActivityFeed, { ActivityItem } from "@/components/admin/ActivityFeed";
 import { 
   Music, 
@@ -39,6 +40,47 @@ interface AdminStats {
 interface AdminDashboardProps {
   onLogout: () => void;
   currentUser?: string;
+}
+
+const CHECKS = [["database", "Database"], ["storage", "File storage"], ["scheduler", "Scheduled publishing"]] as const;
+const STATION = { off: "Switched off", simulated: "Simulation only", test: "Test station, not checked", live: "Live station, not checked" };
+
+/** What the server says about itself. The station is not contacted, so it is never shown as working. */
+function SystemStatus() {
+  const station = useStation();
+  const { data, isLoading } = useQuery<{ checks: Record<string, "ok" | "failed"> } | null>({
+    queryKey: ["/ready"],
+    // A 503 still says which part failed
+    queryFn: () => fetch("/ready").then(r => r.json()).catch(() => null),
+    refetchInterval: 60_000,
+  });
+  const rows = [
+    ...CHECKS.map(([key, label]) => {
+      const state = data?.checks?.[key];
+      return { label, text: isLoading ? "Checking" : state === "ok" ? "Working" : state ? "Failing" : "Unknown", good: state === "ok", bad: state === "failed" };
+    }),
+    { label: "Station", text: station ? STATION[station.mode] : "Unknown", good: false, bad: false },
+  ];
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-lg flex items-center gap-2">
+          <TrendingUp className="w-5 h-5 text-navy" />
+          System Status
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <dl className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {rows.map(row => (
+            <div key={row.label} className={`text-center p-4 rounded-lg ${row.bad ? "bg-red-50 text-red-900" : row.good ? "bg-green-50 text-green-900" : "bg-gray-100 text-gray-800"}`}>
+              <dt className="text-sm font-medium">{row.label}</dt>
+              <dd className="text-xs mt-1">{row.text}</dd>
+            </div>
+          ))}
+        </dl>
+      </CardContent>
+    </Card>
+  );
 }
 
 export default function AdminDashboard({ onLogout, currentUser = "admin" }: AdminDashboardProps) {
@@ -289,34 +331,7 @@ export default function AdminDashboard({ onLogout, currentUser = "admin" }: Admi
             </Card>
           </div>
 
-          {/* System Status */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <TrendingUp className="w-5 h-5 text-navy" />
-                System Status
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-3 gap-4">
-                <div className="text-center p-4 bg-green-50 rounded-lg">
-                  <div className="w-3 h-3 bg-green-500 rounded-full mx-auto mb-2 animate-pulse"></div>
-                  <p className="text-sm font-medium text-green-800">Stream</p>
-                  <p className="text-xs text-green-600">Online</p>
-                </div>
-                <div className="text-center p-4 bg-green-50 rounded-lg">
-                  <div className="w-3 h-3 bg-green-500 rounded-full mx-auto mb-2"></div>
-                  <p className="text-sm font-medium text-green-800">Database</p>
-                  <p className="text-xs text-green-600">Connected</p>
-                </div>
-                <div className="text-center p-4 bg-green-50 rounded-lg">
-                  <div className="w-3 h-3 bg-green-500 rounded-full mx-auto mb-2"></div>
-                  <p className="text-sm font-medium text-green-800">AzuraCast</p>
-                  <p className="text-xs text-green-600">Connected</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          <SystemStatus />
         </div>
 
         {/* Right Column - Activity Feed */}

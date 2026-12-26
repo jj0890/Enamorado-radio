@@ -5,7 +5,6 @@ import EditorDashboard from "@/pages/EditorDashboard";
 import AdminBackups from "@/pages/AdminBackups";
 import AdminMixSubmissions from "@/pages/AdminMixSubmissions";
 import AdminStats from "@/pages/AdminStats";
-import AdminDangerZone from "@/pages/AdminDangerZone";
 import ScheduleAdmin from "@/pages/ScheduleAdmin";
 import AdminQueue from "@/pages/AdminQueue";
 import AzuraCastAdmin from "@/pages/AzuraCastAdmin";
@@ -60,7 +59,6 @@ const ADMIN_ONLY_ROUTES = [
   '/admin/routing',
   '/admin/radio-ops',
   '/admin/backups',
-  '/admin/danger-zone',
   '/admin/stats',
   '/admin/azuracast-upload',
   '/admin/mix-manager',
@@ -249,18 +247,16 @@ export default function AdminAuthWrapper() {
           <div className="min-h-screen bg-[#FEFCF9] p-6">
             <div className="max-w-6xl mx-auto">
               <h1 className="text-3xl font-bold mb-8 font-mono text-navy">
-                MIX MANAGER - Upload, Publish & Schedule
+                MIX MANAGER - Upload
               </h1>
               <AzuraCastMixManager />
             </div>
           </div>
         );
       case '/admin/backups':
-        return <AdminBackups onLogout={handleLogout} currentUser={authData.user || ""} userRole={authData?.role === 'admin' ? 'admin' : 'editor'} />;
+        return <AdminBackups onLogout={handleLogout} />;
       case '/admin/stats':
         return <AdminStats onLogout={handleLogout} currentUser={authData.user || ""} userRole={authData?.role === 'admin' ? 'admin' : 'editor'} />;
-      case '/admin/danger-zone':
-        return <AdminDangerZone onLogout={handleLogout} currentUser={authData.user || ""} userRole={authData?.role === 'admin' ? 'admin' : 'editor'} />;
       case '/admin/editorial-workflow':
         return <EditorialWorkflow />;
       case '/admin/resident-applications':

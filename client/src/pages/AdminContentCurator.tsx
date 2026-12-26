@@ -1,29 +1,18 @@
 import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useToast } from '@/hooks/use-toast';
+import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import {
   Music,
   ListMusic,
   Disc,
-  Calendar,
-  Upload,
   CheckCircle,
   Clock,
   Play,
   Radio,
-  Sparkles,
-  AlertCircle,
-  Settings
 } from 'lucide-react';
-import { apiRequest } from '@/lib/queryClient';
 
 interface ContentItem {
   id: number;
@@ -42,26 +31,7 @@ interface ContentItem {
   };
 }
 
-interface RoutingConfig {
-  targetPlaylist: string;
-  schedule?: {
-    enabled: boolean;
-    days: number[];
-    startTime: string;
-    endTime: string;
-  };
-  priority: 'high' | 'medium' | 'low';
-}
-
 export default function AdminContentCurator() {
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
-  const [selectedItem, setSelectedItem] = useState<ContentItem | null>(null);
-  const [routingConfig, setRoutingConfig] = useState<RoutingConfig>({
-    targetPlaylist: 'community-picks',
-    priority: 'medium'
-  });
-
   // Fetch all content types
   const { data: mixes = [] } = useQuery<ContentItem[]>({
     queryKey: ['/api/mixes', 'approved'],
@@ -75,44 +45,10 @@ export default function AdminContentCurator() {
     queryKey: ['/api/albums/suggestions'],
   });
 
-  // Get AzuraCast playlists
-  const { data: azuracastPlaylists = [] } = useQuery<any[]>({
+  const { data: stationPlaylists = [], error: playlistError } = useQuery<{ id: number; name: string }[]>({
     queryKey: ['/api/azuracast/playlists'],
+    retry: false,
   });
-
-  // Route content to AzuraCast
-  const routeToAzuracastMutation = useMutation({
-    mutationFn: async (data: { contentId: number; contentType: string; config: RoutingConfig }) => {
-      return apiRequest('POST', '/api/admin/route-to-azuracast', data);
-    },
-    onSuccess: () => {
-      toast({
-        title: "Content Routed",
-        description: "Content has been added to AzuraCast successfully.",
-      });
-      queryClient.invalidateQueries({ queryKey: ['/api/mixes'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/playlists'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/albums'] });
-      setSelectedItem(null);
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Routing Failed",
-        description: error.message || "Failed to route content to AzuraCast",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const handleRouteContent = () => {
-    if (!selectedItem) return;
-
-    routeToAzuracastMutation.mutate({
-      contentId: selectedItem.id,
-      contentType: selectedItem.type,
-      config: routingConfig,
-    });
-  };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -134,7 +70,7 @@ export default function AdminContentCurator() {
   };
 
   const ContentCard = ({ item }: { item: ContentItem }) => (
-    <Card className={selectedItem?.id === item.id ? 'border-navy border-2' : ''}>
+    <Card>
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="text-lg font-mono">{item.title}</CardTitle>
@@ -191,17 +127,6 @@ export default function AdminContentCurator() {
               Preview
             </Button>
           )}
-
-          {item.status === 'approved' && !item.routingStatus?.addedToPlaylist && (
-            <Button
-              size="sm"
-              onClick={() => setSelectedItem(item)}
-              variant={selectedItem?.id === item.id ? 'default' : 'outline'}
-            >
-              <Upload className="w-4 h-4 mr-1" />
-              Route to AzuraCast
-            </Button>
-          )}
         </div>
       </CardContent>
     </Card>
@@ -216,14 +141,9 @@ export default function AdminContentCurator() {
               COMMUNITY CONTENT CURATOR
             </h1>
             <p className="text-gray-600 font-mono">
-              Promote community submissions to AzuraCast playlists
+              Community submissions, and the playlists on the station
             </p>
           </div>
-
-          <Button variant="outline" className="font-mono">
-            <Sparkles className="w-4 h-4 mr-2" />
-            Auto-Curate
-          </Button>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -325,163 +245,28 @@ export default function AdminContentCurator() {
             </Tabs>
           </div>
 
-          {/* Routing Configuration Panel */}
           <div className="lg:col-span-1">
             <Card className="sticky top-6">
               <CardHeader>
                 <CardTitle className="font-mono flex items-center gap-2">
-                  <Settings className="w-5 h-5" />
-                  Routing Config
+                  <ListMusic className="w-5 h-5" />
+                  Station playlists
                 </CardTitle>
-                {selectedItem && (
-                  <CardDescription className="font-mono">
-                    Routing: {selectedItem.title}
-                  </CardDescription>
-                )}
+                <CardDescription>
+                  Adding submissions to a playlist from here does not work yet. Schedule recordings from the Radio desk.
+                </CardDescription>
               </CardHeader>
-
-              <CardContent className="space-y-4">
-                {!selectedItem ? (
-                  <div className="text-center py-8 text-gray-500 text-sm font-mono">
-                    <AlertCircle className="w-8 h-8 mx-auto mb-2 text-gray-400" />
-                    Select content to route
-                  </div>
+              <CardContent>
+                {playlistError ? (
+                  <p role="alert" className="text-sm text-amber-800">
+                    The playlists can't be shown: the station is switched off or not answering.
+                  </p>
+                ) : stationPlaylists.length === 0 ? (
+                  <p className="text-sm text-gray-600">No playlists on the station.</p>
                 ) : (
-                  <>
-                    <div className="space-y-2">
-                      <Label className="font-mono">Target Playlist</Label>
-                      <Select
-                        value={routingConfig.targetPlaylist}
-                        onValueChange={(value) => setRoutingConfig({ ...routingConfig, targetPlaylist: value })}
-                      >
-                        <SelectTrigger className="font-mono">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent className="font-mono">
-                          <SelectItem value="community-picks">Community Picks</SelectItem>
-                          <SelectItem value="friday-community">Friday Community Hour</SelectItem>
-                          <SelectItem value="weekend-rotation">Weekend Rotation</SelectItem>
-                          <SelectItem value="new-submissions">New Submissions</SelectItem>
-                          {azuracastPlaylists.map((playlist: any) => (
-                            <SelectItem key={playlist.id} value={playlist.name}>
-                              {playlist.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label className="font-mono">Priority</Label>
-                      <Select
-                        value={routingConfig.priority}
-                        onValueChange={(value: any) => setRoutingConfig({ ...routingConfig, priority: value })}
-                      >
-                        <SelectTrigger className="font-mono">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent className="font-mono">
-                          <SelectItem value="high">High Priority</SelectItem>
-                          <SelectItem value="medium">Medium Priority</SelectItem>
-                          <SelectItem value="low">Low Priority</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="pt-4 border-t">
-                      <div className="flex items-center justify-between mb-4">
-                        <Label className="font-mono">Schedule Playback</Label>
-                        <Switch
-                          checked={routingConfig.schedule?.enabled}
-                          onCheckedChange={(enabled) => setRoutingConfig({
-                            ...routingConfig,
-                            schedule: {
-                              ...routingConfig.schedule,
-                              enabled,
-                              days: routingConfig.schedule?.days || [5], // Friday
-                              startTime: routingConfig.schedule?.startTime || '18:00',
-                              endTime: routingConfig.schedule?.endTime || '20:00'
-                            }
-                          })}
-                        />
-                      </div>
-
-                      {routingConfig.schedule?.enabled && (
-                        <div className="space-y-3">
-                          <div className="space-y-2">
-                            <Label className="text-xs font-mono">Days</Label>
-                            <div className="grid grid-cols-7 gap-1">
-                              {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, idx) => (
-                                <Button
-                                  key={idx}
-                                  variant={routingConfig.schedule?.days?.includes(idx) ? 'default' : 'outline'}
-                                  size="sm"
-                                  className="h-8 text-xs font-mono"
-                                  onClick={() => {
-                                    const days = routingConfig.schedule?.days || [];
-                                    const newDays = days.includes(idx)
-                                      ? days.filter(d => d !== idx)
-                                      : [...days, idx];
-                                    setRoutingConfig({
-                                      ...routingConfig,
-                                      schedule: { ...routingConfig.schedule!, days: newDays }
-                                    });
-                                  }}
-                                >
-                                  {day}
-                                </Button>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2">
-                            <div className="space-y-1">
-                              <Label className="text-xs font-mono">Start</Label>
-                              <Input
-                                type="time"
-                                className="font-mono text-xs"
-                                value={routingConfig.schedule?.startTime}
-                                onChange={(e) => setRoutingConfig({
-                                  ...routingConfig,
-                                  schedule: { ...routingConfig.schedule!, startTime: e.target.value }
-                                })}
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <Label className="text-xs font-mono">End</Label>
-                              <Input
-                                type="time"
-                                className="font-mono text-xs"
-                                value={routingConfig.schedule?.endTime}
-                                onChange={(e) => setRoutingConfig({
-                                  ...routingConfig,
-                                  schedule: { ...routingConfig.schedule!, endTime: e.target.value }
-                                })}
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <Button
-                      className="w-full font-mono"
-                      onClick={handleRouteContent}
-                      disabled={routeToAzuracastMutation.isPending}
-                    >
-                      {routeToAzuracastMutation.isPending ? (
-                        <>
-                          <Clock className="w-4 h-4 mr-2 animate-spin" />
-                          Routing...
-                        </>
-                      ) : (
-                        <>
-                          <Radio className="w-4 h-4 mr-2" />
-                          Route to AzuraCast
-                        </>
-                      )}
-                    </Button>
-                  </>
+                  <ul className="space-y-1 text-sm text-gray-800">
+                    {stationPlaylists.map(playlist => <li key={playlist.id}>{playlist.name}</li>)}
+                  </ul>
                 )}
               </CardContent>
             </Card>

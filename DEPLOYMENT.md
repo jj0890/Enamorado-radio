@@ -250,13 +250,13 @@ are claimed atomically, so two instances cannot double-publish *(tested)*. Sched
 in **America/Chicago**. If the process is down at the scheduled minute, the article publishes on the
 next start.
 
-A file-backup job (`backupManager`) copies `./data` into `./backups` on the same disk: this is not a
-real backup.
+Some delete actions still copy the old `./data` files into `./backups` on the same disk. The app no
+longer reads its records from those files, so this is not a backup.
 
 ## 9. Backups and restoration
 
-No automated backup exists. The file job in §8 is not one, and it does not include the database. Set
-these up on the host:
+No automated backup exists, and the app cannot make or restore one: the admin Backups page says so,
+and the old backup and reset endpoints answer 410 without changing anything. Set these up on the host:
 
 1. **Postgres:** enable point-in-time recovery, and take a scheduled dump stored off the host:
    ```bash

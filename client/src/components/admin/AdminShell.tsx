@@ -28,7 +28,6 @@ import {
   ListMusic,
   Activity,
   Database,
-  AlertTriangle,
   FileText,
   Headphones,
   BarChart3,
@@ -113,7 +112,6 @@ const adminNavSections: NavSection[] = [
       { href: "/admin/staff", label: "Staff", icon: Users, roles: ['admin'] },
       { href: "/admin/settings", label: "Settings", icon: Settings },
       { href: "/admin/backups", label: "Backups", icon: Database },
-      { href: "/admin/danger-zone", label: "Danger Zone", icon: AlertTriangle, roles: ['admin'] },
     ]
   },
 ];
