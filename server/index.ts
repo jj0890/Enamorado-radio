@@ -31,7 +31,7 @@ import { setupVite, serveStatic, log } from "./vite";
 import { startScheduler } from "./cron/scheduler";
 import { streamProxyHandler } from "./streamProxy";
 import { validateAdminCredentials } from "./adminAuth";
-import { publicFilesDir, uploadsDir, usesExternalFiles } from "./filePaths";
+import { publicFilesDir, uploadsDir, usesExternalFiles, storageProblem } from "./filePaths";
 import { requireRole } from "./roleAuth";
 
 const logger = pino();
@@ -309,6 +309,11 @@ app.get('/stream.mp3', streamProxyHandler());
 validateAdminCredentials();
 
 (async () => {
+  const unsafeStorage = storageProblem();
+  if (unsafeStorage) {
+    console.error(unsafeStorage);
+    process.exit(1);
+  }
   const server = await registerRoutes(app);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {

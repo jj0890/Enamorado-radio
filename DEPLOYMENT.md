@@ -130,18 +130,32 @@ Clearing them is a separate, deliberate step once you are satisfied with the mov
 Inside `FILES_DIR`: `uploads/` (served at `/uploads`), `public/` (artwork and avatars),
 `submissions/` (submitted recordings: served only to the host and producers, and to listeners through `/api/episodes/:id/audio` while an episode is published) and `incoming/` (scratch).
 
-**Hosting setup:** attach a persistent volume (the examples use `/data`), set `FILES_DIR=/data`, and
-give the app user write access. Folders are created on first upload. Size it for audio: one upload
-can be up to 500 MB and nothing is deleted automatically.
+**Hosting setup:** attach a persistent volume (the examples use `/data`), give the app user write
+access and set `FILES_DIR=/data`. **Production will not start** unless `FILES_DIR` is a full path to
+an existing, writable folder other than the app folder, so a missing volume stops the deployment. It
+cannot tell whether that folder really survives redeployment: confirm it by redeploying once after a
+test upload and running `npm run files:verify`. Size it for audio: one upload can be up to 500 MB and
+nothing is deleted automatically.
+
+| Upload | Stored in | Must survive |
+|---|---|---|
+| Radio desk recording (`/api/studio/submissions/:id/audio`) and the old resident submission | `submissions/` | Yes |
+| Radio desk artwork, admin episode artwork | `public/artwork/` | Yes |
+| Listener avatars (`/api/user/avatar`) | `incoming/`, then `public/avatars/` | Yes |
+| Public mix uploads, mix file attach and mix auto-download | `uploads/` | Yes |
+| Magazine images | `uploads/magazine/` | Yes |
+| Editorial media | Cloudflare R2 (production refuses without it) | Kept by R2 |
+| Admin episode upload (`/api/admin/episode/upload`) | `/tmp`, then the station. If the station can't be reached, `submissions/` | Once held, yes |
+| Station mix upload (`/api/mix/upload`) | `/tmp`, then the station | No |
 
 - With a volume, run **one instance**, or move files to object storage first. R2 is the natural home
-  for audio and artwork; only editorial images use it today.
-- Database rows store each file's full path, so keep `FILES_DIR` at the same path between
-  deployments.
+  for audio and artwork; only editorial media uses it today.
+- Rows store each file's full path. If the files move, `submissions/` and `uploads/` paths are found
+  under the new `FILES_DIR`.
 - `temp_audio/`, `/tmp` and `dist/` are disposable.
 - Files uploaded before `FILES_DIR` was set stay in the app folder. Copy `uploads/`, `public/artwork/`
-  and `public/avatars/` onto the volume and update stored paths before discarding that folder.
-- Resident audio submitted before this change went to `/tmp` and may already be gone.
+  and `public/avatars/` onto the volume before discarding that folder, then run `files:verify`.
+- Resident audio submitted before recordings moved out of `/tmp` may already be gone.
 
 ### Staff accounts
 
@@ -218,20 +232,34 @@ real backup.
 ## 9. Backups and restoration
 
 No automated backup exists. The file job in §8 is not one, and it does not include the database. Set
-these up on the host *(restore commands not yet exercised)*:
+these up on the host:
 
 1. **Postgres:** enable point-in-time recovery, and take a scheduled dump stored off the host:
    ```bash
    pg_dump "$DATABASE_URL" -Fc -f enamorado.dump
    ```
-   Restore into an empty scratch database first and check it before touching the live one:
-   ```bash
-   pg_restore --no-owner -d "$SCRATCH_DATABASE_URL" enamorado.dump
-   ```
 2. **`FILES_DIR`:** snapshot the volume on the same schedule, so rows and files match.
 3. **R2:** enable bucket versioning.
 4. **AzuraCast:** scheduled station backups.
 5. Keep a secrets inventory (names only) outside the repository.
+
+**To restore,** always into a new database and a new folder, leaving the originals alone:
+
+1. ```bash
+   pg_restore --no-owner -d "$SCRATCH_DATABASE_URL" enamorado.dump
+   ```
+2. Copy the file snapshot to a folder.
+3. With `DATABASE_URL` and `FILES_DIR` pointing at those two:
+   ```bash
+   npm run db:verify
+   npm run files:verify
+   ```
+   Both only read. `files:verify` lists every file the database refers to that is not there.
+4. Start a copy of the app against them, play an archived episode, and only then switch over.
+
+The automated test restores a database dump and a file copy into a new folder and plays an episode
+from it. The `pg_dump` and `pg_restore` commands have not been run against your database: rehearse
+them once before relying on them.
 
 ## 10. Rollback
 
