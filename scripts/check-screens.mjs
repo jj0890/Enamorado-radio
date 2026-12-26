@@ -15,7 +15,7 @@ import path from "node:path";
 import { chromium } from "playwright";
 import { password, files, database, finish, withApp, cleanUp } from "./throwaway-app.mjs";
 
-const PUBLIC = ["/", "/episodes", "/episode/1", "/schedule", "/residents", "/editorial", "/latest", "/about", "/submit-mix"];
+const PUBLIC = ["/", "/radio", "/episodes", "/episode/1", "/schedule", "/residents", "/editorial", "/latest", "/about", "/submit-mix"];
 const STAFF = ["/admin", "/admin/editorial/projects", "/admin/editorial-workflow", "/admin/content-curator",
   "/admin/hero-banners", "/admin/backups", "/admin/settings", "/admin/stats", "/admin/mix-manager", "/admin/radio", "/admin/staff"];
 const WIDTHS = [1440, 390];
@@ -142,6 +142,10 @@ async function checkStates(page, url) {
   };
   await answer("**/api/editorial/projects", 500, { error: "boom" });
   await expect("/admin/editorial/projects", "Projects could not be loaded");
+  await answer("**/api/nowplaying-enhanced", 500, { error: "boom" });
+  await expect("/radio", "OFF AIR");
+  await answer("**/api/nowplaying-enhanced", 200, { track: { title: "A song", artist: "An artist" } });
+  await expect("/radio", "ON AIR");
   const list = "**/api/episodes";
   await answer(list, 200, []);
   await expect("/episodes", "No episodes yet");

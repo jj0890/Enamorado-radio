@@ -150,7 +150,7 @@ export default function RadioLanding() {
       return res.json();
     },
   });
-  const { data: nowPlaying } = useQuery<NowPlayingEnhanced>({
+  const { data: nowPlaying, isError: stationFailed } = useQuery<NowPlayingEnhanced>({
     queryKey: ["/api/nowplaying-enhanced"],
     refetchInterval: 20_000,
   });
@@ -182,7 +182,10 @@ export default function RadioLanding() {
 
   const livePlaying = state.status === "playing" && (state.src ?? "").includes("/stream.mp3");
   const toggleLive = () => (livePlaying ? actions.pause() : actions.play("/stream.mp3"));
-  const track = nowPlaying?.track;
+  // "On air" only when the station says it is playing something
+  const reported = nowPlaying?.track;
+  const onAir = !stationFailed && !!reported?.title && reported.title !== "Station Offline";
+  const track = onAir ? reported : undefined;
 
   return (
     <div className="min-h-screen bg-black text-white">
@@ -194,8 +197,8 @@ export default function RadioLanding() {
           <Artwork src={track?.artwork} alt="" className="w-32 h-32 rounded-lg shrink-0" />
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-2">
-              <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
-              <span className="text-xs font-mono tracking-widest text-white/70">ON AIR</span>
+              <span className={`w-2 h-2 rounded-full ${onAir ? "bg-red-500 animate-pulse" : "bg-white/30"}`} />
+              <span className="text-xs font-mono tracking-widest text-white/70">{onAir ? "ON AIR" : "OFF AIR"}</span>
             </div>
             <h1 className="text-2xl md:text-4xl font-bold tracking-tight truncate">
               {track?.title || "Enamorado Radio"}
