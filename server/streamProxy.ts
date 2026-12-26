@@ -2,12 +2,12 @@ import http from "http";
 import https from "https";
 import { pipeline } from "stream";
 import type { Request, Response } from "express";
+import { stationSettings } from "./station/config";
 
-const DEFAULT_STREAM_URL = "http://24.199.109.18/radio/8000/radio.mp3";
 const STALL_TIMEOUT_MS = 15_000;
 
 export function resolveStreamUrl(): string {
-  return process.env.AZ_STREAM_URL || DEFAULT_STREAM_URL;
+  return stationSettings().streamUrl ?? "";
 }
 
 let activeListeners = 0;
@@ -25,7 +25,7 @@ export function streamProxyHandler(getUrl: () => string = resolveStreamUrl) {
     try {
       target = new URL(getUrl());
     } catch {
-      return res.status(500).json({ error: "Stream is not configured" });
+      return res.status(503).json({ error: "Stream is not configured" });
     }
 
     const client = target.protocol === "https:" ? https : http;

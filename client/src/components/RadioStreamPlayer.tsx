@@ -29,7 +29,7 @@ export default function RadioStreamPlayer({ className = "" }: RadioStreamPlayerP
   });
 
   // Your actual Icecast stream URLs
-  const LIVE_STREAM_URL = "http://24.199.109.18:8000/stream";
+  const LIVE_STREAM_URL = "/stream.mp3";
   const FALLBACK_MP3 = "/attached_assets/how did i do_1753594094475.mp3";
 
   useEffect(() => {

@@ -1,4 +1,5 @@
-import SftpClient from 'ssh2-sftp-client';
+import { stationSettings } from './station/config';
+import { openStationSftp, stationFetch } from './station/client';
 import path from 'path';
 import fs from 'fs';
 
@@ -18,24 +19,6 @@ function buildAzuraFilename(artist: string, title: string, d = new Date()) {
 }
 
 export class AzuraCastIntegration {
-  private readonly baseUrl: string;
-  private readonly station: string;
-  private readonly apiKey: string;
-  private readonly sftpHost: string;
-  private readonly sftpPort: number;
-  private readonly sftpUser: string;
-  private readonly sftpPass: string;
-
-  constructor() {
-    this.baseUrl = process.env.AZURACAST_BASE_URL || '';
-    this.station = process.env.AZURACAST_STATION || '';
-    this.apiKey = process.env.AZURACAST_API_KEY || '';
-    this.sftpHost = process.env.AZ_SFTP_HOST || '';
-    this.sftpPort = Number(process.env.AZ_SFTP_PORT) || 2022;
-    this.sftpUser = process.env.AZ_SFTP_USER || '';
-    this.sftpPass = process.env.AZ_SFTP_PASS || '';
-  }
-
   // Upload file to AzuraCast via SFTP to Community Mixes folder
   async uploadFile(localPath: string, fileName: string): Promise<string> {
     if (!fs.existsSync(localPath)) {
@@ -45,15 +28,9 @@ export class AzuraCastIntegration {
     const targetDir = COMMUNITY_DIR;
     const remotePath = `${targetDir}/${fileName}`;
 
-    const sftp = new SftpClient();
+    const sftp = await openStationSftp();
     
     try {
-      await sftp.connect({
-        host: this.sftpHost,
-        port: this.sftpPort,
-        username: this.sftpUser,
-        password: this.sftpPass,
-      });
 
       // Create target directory if it doesn't exist
       try {
@@ -75,16 +52,8 @@ export class AzuraCastIntegration {
   // Trigger AzuraCast library rescan
   async rescanLibrary(): Promise<boolean> {
     try {
-      const response = await fetch(
-        `${this.baseUrl}/api/station/${this.station}/files/rescan`,
-        {
-          method: 'POST',
-          headers: {
-            'X-API-Key': this.apiKey,
-            'Content-Type': 'application/json',
-          },
-        }
-      );
+      const { shortName, stationId } = stationSettings();
+      const response = await stationFetch(`/api/station/${shortName ?? stationId}/files/rescan`, { method: 'POST' });
 
       if (!response.ok) {
         throw new Error(`Rescan failed: ${response.status} ${response.statusText}`);

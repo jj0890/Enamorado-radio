@@ -1,3 +1,4 @@
+import { stationFetch } from './station/client';
 import { storage } from './storage';
 import { azuracastService } from './azuracastService';
 import { MixSubmission } from '@shared/schema';
@@ -305,18 +306,8 @@ export class MixRouter {
    * Trigger AzuraCast to rescan media library
    */
   private async triggerLibraryRescan(): Promise<void> {
-    // Use AzuraCast API to trigger library rescan
-    const baseUrl = process.env.AZURACAST_BASE_URL || 'http://24.199.109.18';
-    const apiKey = process.env.AZURACAST_API_KEY;
-    
     try {
-      const response = await fetch(`${baseUrl}/api/admin/stations/1/files/rescan`, {
-        method: 'POST',
-        headers: {
-          'X-API-Key': apiKey || '',
-          'Content-Type': 'application/json'
-        }
-      });
+      const response = await stationFetch(`/api/admin/stations/1/files/rescan`, { method: 'POST' });
       
       if (!response.ok) {
         console.log(`   ⚠️  Rescan API returned ${response.status}, continuing anyway`);

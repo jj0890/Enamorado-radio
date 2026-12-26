@@ -1,6 +1,7 @@
-import Client from 'ssh2-sftp-client';
+import type Client from 'ssh2-sftp-client';
+import { stationSettings } from './station/config';
+import { openStationSftp, stationFetch, stationJson } from './station/client';
 import path from 'path';
-import axios, { AxiosInstance } from 'axios';
 import { IStorage } from './storage';
 
 export interface CreateStreamerRequest {
@@ -19,20 +20,12 @@ export interface StreamerResponse {
 }
 
 export class AzuraCastService {
-  private baseUrl = process.env.AZURACAST_BASE_URL || 'http://24.199.109.18';
-  private apiKey = process.env.AZURACAST_API_KEY;
-  private client: AxiosInstance | null = null;
-  private storage: IStorage | null = null;
-  private stationId: string | null = null;
-  
+  private managesStreamers = false;
+
   async testConnection() {
     try {
       // Test API connection
-      const response = await fetch(`${this.baseUrl}/api/nowplaying`, {
-        headers: {
-          'X-API-Key': this.apiKey || ''
-        }
-      });
+      const response = await stationFetch('/api/nowplaying');
       
       if (!response.ok) {
         throw new Error(`API returned ${response.status}`);
@@ -41,19 +34,14 @@ export class AzuraCastService {
       const data = await response.json();
       
       // Test SFTP connection
-      const sftp = new Client();
-      await sftp.connect({
-        host: process.env.SFTP_HOST || '24.199.109.18',
-        port: parseInt(process.env.SFTP_PORT || '2022'),
-        username: process.env.SFTP_USER || 'dj1',
-        password: process.env.SFTP_PASS
-      });
+      const sftp = await openStationSftp();
       await sftp.end();
 
+      const { streamUrl, baseUrl, shortName } = stationSettings();
       return {
         success: true,
-        streamUrl: 'http://24.199.109.18/listen/enamorado_radio/radio.mp3',
-        publicPlayerUrl: 'http://24.199.109.18/public/enamorado_radio',
+        streamUrl,
+        publicPlayerUrl: shortName ? `${baseUrl}/public/${shortName}` : null,
         apiResponse: data
       };
     } catch (error) {
@@ -66,11 +54,7 @@ export class AzuraCastService {
 
   async getNowPlaying() {
     try {
-      const response = await fetch(`${this.baseUrl}/api/nowplaying`, {
-        headers: {
-          'X-API-Key': this.apiKey || ''
-        }
-      });
+      const response = await stationFetch('/api/nowplaying');
 
       if (!response.ok) {
         throw new Error(`API returned ${response.status}`);
@@ -84,15 +68,10 @@ export class AzuraCastService {
   }
 
   async uploadMixToAzuraCast(mixTitle: string, artistName: string, tempFilePath: string) {
-    const sftp = new Client();
+    let sftp: Client | null = null;
     
     try {
-      await sftp.connect({
-        host: process.env.SFTP_HOST || '24.199.109.18',
-        port: parseInt(process.env.SFTP_PORT || '2022'),
-        username: process.env.SFTP_USER || 'dj1',
-        password: process.env.SFTP_PASS
-      });
+      sftp = await openStationSftp();
 
       // Create target filename
       const safeTitle = mixTitle.replace(/[^a-zA-Z0-9\s]/g, '').replace(/\s+/g, '_');
@@ -133,121 +112,51 @@ export class AzuraCastService {
       await sftp.end();
       return { success: true, path: targetPath, filename };
     } catch (error) {
-      await sftp.end().catch(() => {});
+      await sftp?.end().catch(() => {});
       throw error;
     }
   }
 
   /**
-   * Initialize the service with storage for dynamic config
-   * Prioritizes environment secrets over database settings
+   * Streamer accounts need a station that may be changed. Station settings come from the
+   * environment only: an address or key saved in the database is ignored, so a copy of the
+   * database cannot point another server at the live station.
    */
-  async initializeWithStorage(storage: IStorage): Promise<boolean> {
-    this.storage = storage;
-
-    // Prioritize environment secrets over database settings
-    const baseUrl = await storage.getSettingByKey('azuracast_base_url');
-    const apiKey = await storage.getSettingByKey('azuracast_api_key');
-    const stationId = await storage.getSettingByKey('azuracast_station_id');
-
-    // Use environment secrets if available, otherwise fall back to database
-    if (!process.env.AZURACAST_BASE_URL && baseUrl) this.baseUrl = baseUrl.value;
-    if (!process.env.AZURACAST_API_KEY && apiKey) this.apiKey = apiKey.value;
-    if (!process.env.AZURACAST_STATION_ID && stationId) this.stationId = stationId.value;
-    
-    // Update from environment if set
-    if (process.env.AZURACAST_BASE_URL) this.baseUrl = process.env.AZURACAST_BASE_URL;
-    if (process.env.AZURACAST_API_KEY) this.apiKey = process.env.AZURACAST_API_KEY;
-    if (process.env.AZURACAST_STATION_ID) this.stationId = process.env.AZURACAST_STATION_ID;
-
-    if (!this.apiKey || !this.stationId) {
-      console.log('⚠️  AzuraCast streamer management not configured - auto-creation disabled');
-      return false;
-    }
-
-    this.client = axios.create({
-      baseURL: this.baseUrl,
-      headers: {
-        'Authorization': `Bearer ${this.apiKey}`,
-        'Content-Type': 'application/json',
-      },
-    });
-
-    console.log('✅ AzuraCast streamer management initialized');
-    console.log(`   Base URL: ${this.baseUrl} (from ${process.env.AZURACAST_BASE_URL ? 'env secrets' : 'database'})`);
-    console.log(`   Station ID: ${this.stationId} (from ${process.env.AZURACAST_STATION_ID ? 'env secrets' : 'database'})`);
-    return true;
+  async initializeWithStorage(_storage?: IStorage): Promise<boolean> {
+    this.managesStreamers = !stationSettings().refusal;
+    return this.managesStreamers;
   }
 
   /**
    * Check if streamer management is configured
    */
   isStreamerManagementConfigured(): boolean {
-    return this.client !== null && this.stationId !== null;
+    return this.managesStreamers && !stationSettings().refusal;
   }
 
-  /**
-   * Create a streamer account in AzuraCast
-   */
+  private streamers(suffix = '') {
+    if (!this.isStreamerManagementConfigured()) {
+      throw new Error(stationSettings().refusal ?? 'AzuraCast streamer management not configured');
+    }
+    return `/api/station/${stationSettings().stationId}/streamers${suffix}`;
+  }
+
+  /** Create a streamer account in AzuraCast */
   async createStreamer(data: CreateStreamerRequest): Promise<StreamerResponse> {
-    if (!this.client || !this.stationId) {
-      throw new Error('AzuraCast streamer management not configured');
-    }
-
-    try {
-      const response = await this.client.post<StreamerResponse>(
-        `/api/station/${this.stationId}/streamers`,
-        data
-      );
-
-      console.log(`✅ Created AzuraCast streamer: ${data.streamer_username} (ID: ${response.data.id})`);
-      return response.data;
-    } catch (error: any) {
-      console.error('❌ Failed to create AzuraCast streamer:', error.response?.data || error.message);
-      throw new Error(`AzuraCast API error: ${error.response?.data?.message || error.message}`);
-    }
+    const made = await stationJson<StreamerResponse>(this.streamers(), 'POST', data);
+    console.log(`✅ Created AzuraCast streamer: ${data.streamer_username} (ID: ${made.id})`);
+    return made;
   }
 
-  /**
-   * Update a streamer account in AzuraCast
-   */
+  /** Update a streamer account in AzuraCast */
   async updateStreamer(streamerId: number, data: Partial<CreateStreamerRequest>): Promise<StreamerResponse> {
-    if (!this.client || !this.stationId) {
-      throw new Error('AzuraCast streamer management not configured');
-    }
-
-    try {
-      const response = await this.client.put<StreamerResponse>(
-        `/api/station/${this.stationId}/streamers/${streamerId}`,
-        data
-      );
-
-      console.log(`✅ Updated AzuraCast streamer: ${streamerId}`);
-      return response.data;
-    } catch (error: any) {
-      console.error('❌ Failed to update AzuraCast streamer:', error.response?.data || error.message);
-      throw new Error(`AzuraCast API error: ${error.response?.data?.message || error.message}`);
-    }
+    return stationJson<StreamerResponse>(this.streamers(`/${streamerId}`), 'PUT', data);
   }
 
-  /**
-   * Delete a streamer account in AzuraCast
-   */
+  /** Delete a streamer account in AzuraCast */
   async deleteStreamer(streamerId: number): Promise<void> {
-    if (!this.client || !this.stationId) {
-      throw new Error('AzuraCast streamer management not configured');
-    }
-
-    try {
-      await this.client.delete(
-        `/api/station/${this.stationId}/streamers/${streamerId}`
-      );
-
-      console.log(`✅ Deleted AzuraCast streamer: ${streamerId}`);
-    } catch (error: any) {
-      console.error('❌ Failed to delete AzuraCast streamer:', error.response?.data || error.message);
-      throw new Error(`AzuraCast API error: ${error.response?.data?.message || error.message}`);
-    }
+    await stationJson(this.streamers(`/${streamerId}`), 'DELETE');
+    console.log(`✅ Deleted AzuraCast streamer: ${streamerId}`);
   }
 }
 

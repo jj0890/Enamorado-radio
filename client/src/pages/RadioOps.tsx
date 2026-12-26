@@ -1,3 +1,4 @@
+import { useStation } from "@/lib/station";
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -29,6 +30,7 @@ interface LiveStatus {
 }
 
 export default function RadioOps() {
+  const station = useStation();
   // Fetch live status
   const { data: liveStatus, isLoading: statusLoading } = useQuery<LiveStatus>({
     queryKey: ['/api/admin/radio/status'],
@@ -139,8 +141,9 @@ export default function RadioOps() {
               <p className="text-sm text-yellow-800">
                 This panel provides <strong>real-time monitoring only</strong>. For active broadcast controls (skip, go live, disconnect streamers):
               </p>
+              {station?.adminUrl && (
               <a
-                href="http://24.199.109.18/admin#/stations/1"
+                href={`${station.adminUrl}/admin#/stations/${station.stationId}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 bg-yellow-600 hover:bg-yellow-700 text-white px-6 py-3 rounded-lg font-semibold transition-colors"
@@ -149,6 +152,7 @@ export default function RadioOps() {
                 <Radio className="w-5 h-5" />
                 Open AzuraCast Admin Panel →
               </a>
+              )}
               <p className="text-xs text-yellow-700 mt-2">
                 Opens in new tab - you'll need to log in with your AzuraCast credentials
               </p>
@@ -168,7 +172,7 @@ export default function RadioOps() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
               <div>
                 <p className="font-semibold text-gray-600">Stream URL</p>
-                <p className="font-mono text-xs">http://24.199.109.18:8000/radio.mp3</p>
+                <p className="font-mono text-xs">{station?.streamConfigured ? "/stream.mp3" : "Not configured"}</p>
               </div>
               <div>
                 <p className="font-semibold text-gray-600">Station ID</p>

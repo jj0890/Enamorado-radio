@@ -29,6 +29,7 @@ interface Slot {
 }
 interface Desk {
   me: { id: number; producer: boolean };
+  station: { mode: string; refusal: string | null };
   programmes: Programme[]; slots: Slot[]; submissions: Recording[];
   people: { id: number; name: string; radioRole: string | null }[];
 }
@@ -153,9 +154,14 @@ export default function RadioDesk({ onLogout }: { onLogout: () => void }) {
       <div className="max-w-5xl mx-auto px-4 py-8 space-y-8">
         <h1 className="text-2xl font-bold font-mono">{producer ? "Station desk" : `Hi ${who?.displayName ?? ""}`}</h1>
         {error && <p role="alert" className="text-sm text-red-600">{(error as Error).message}</p>}
+        {producer && desk && (desk.station.refusal || desk.station.mode === "simulated") && (
+          <p role="status" data-testid="station-mode" className="border border-amber-300 bg-amber-50 rounded-lg p-3 text-sm">
+            {desk.station.refusal ?? "Simulated station: recordings you send go nowhere and nothing is broadcast."}
+          </p>
+        )}
 
         {open && desk && <RecordingPanel key={open.id} recording={open} producer={producer}
-          slot={desk.slots.find(s => s.submissionId === open.id)} onClose={() => setOpenId(null)} />}
+          slot={desk.slots.find(s => s.submissionId === open.id)} stationOff={!!desk.station.refusal} onClose={() => setOpenId(null)} />}
 
         {producer && list("Needs you", needs, "Nothing is waiting on you.")}
 
@@ -282,7 +288,7 @@ function Field({ label: text, children }: { label: string; children: ReactNode }
   return <div className="space-y-1"><Label>{text}</Label>{children}</div>;
 }
 
-function RecordingPanel({ recording: r, producer, slot, onClose }: { recording: Recording; producer: boolean; slot?: Slot; onClose: () => void }) {
+function RecordingPanel({ recording: r, producer, slot, stationOff, onClose }: { recording: Recording; producer: boolean; slot?: Slot; stationOff: boolean; onClose: () => void }) {
   const { run, busy } = useAction();
   const [form, setForm] = useState({
     title: r.title, description: r.description ?? "", broadcastDate: local(r.broadcastDate),
@@ -399,7 +405,7 @@ function RecordingPanel({ recording: r, producer, slot, onClose }: { recording: 
       {producer && r.status === "approved" && r.format !== "live" && (
         <div className="border-t pt-3 flex flex-wrap items-end gap-2">
           <Field label="Air time"><Input aria-label="Air time" type="datetime-local" value={airDate} onChange={e => setAirDate(e.target.value)} /></Field>
-          <Button className="bg-navy" disabled={busy || !airDate}
+          <Button className="bg-navy" disabled={busy || !airDate || stationOff}
             onClick={() => act("/schedule", { airDate: new Date(airDate).toISOString() }, "Sent to the station")}>Send to station</Button>
         </div>
       )}

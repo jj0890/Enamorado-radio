@@ -1,5 +1,6 @@
 import 'express-async-errors';
 import 'dotenv/config';
+import { describeStation } from './station/config';
 
 // Prevent EPIPE / WebSocket errors from crashing the process
 process.on('uncaughtException', (err: any) => {
@@ -332,6 +333,7 @@ validateAdminCredentials();
   const port = process.env.PORT ? parseInt(process.env.PORT) : 5001;
   server.listen(port, "0.0.0.0", () => {
     log(`serving on port ${port}`);
+    console.log(describeStation());
     startScheduler();
     if (process.env.NODE_ENV === 'production' && !(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY)) {
       console.warn('[storage] R2 is not configured: editorial media uploads are disabled in production');

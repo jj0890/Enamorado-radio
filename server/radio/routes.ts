@@ -18,6 +18,7 @@ import { publicFilesDir, submissionsDir } from "../filePaths";
 import { notify } from "../notifications/inbox";
 import { isProducer, requireProducer, requireRadio } from "./access";
 import { sendToStation, slugify, TransferBusy } from "./transfer";
+import { stationSettings } from "../station/config";
 
 const AUDIO = [".mp3", ".m4a", ".aac", ".flac", ".wav", ".ogg"];
 const IMAGES = [".jpg", ".jpeg", ".png", ".webp"];
@@ -173,6 +174,7 @@ export function registerRadioDesk(app: Express) {
 
     res.json({
       me: { id: account.id, producer },
+      station: { mode: stationSettings().mode, refusal: stationSettings().refusal },
       programmes: programmes.map(show => ({
         ...show,
         hosts: links.filter(l => l.showId === show.id)
@@ -368,6 +370,8 @@ export function registerRadioDesk(app: Express) {
     const airDate = input.airDate ?? booked?.scheduledAt;
     if (!airDate || airDate <= new Date()) throw new Refused(400, "Choose an air time in the future");
     const minutes = input.durationMinutes ?? booked?.duration ?? 60;
+    const { refusal } = stationSettings();
+    if (refusal) throw new Refused(503, refusal);
 
     try {
       const updated = await sendToStation(row, airDate, minutes * 60);

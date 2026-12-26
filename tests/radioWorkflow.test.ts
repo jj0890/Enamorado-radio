@@ -15,10 +15,14 @@ import { createStation, syntheticAudio, STATION_URL } from "./support/simulatedS
 // its SFTP door and Discord are simulated. Nothing leaves this machine. Steps run in order.
 const h = vi.hoisted(() => {
   process.env.SESSION_SECRET = "test-secret";
+  process.env.STATION_MODE = "test";
   process.env.AZURACAST_BASE_URL = "http://station.sim";
   process.env.AZURACAST_API_KEY = "simulated";
   process.env.AZURACAST_STATION_ID = "1";
+  process.env.AZURACAST_STATION_SLUG = "test_station";
   process.env.SFTP_HOST = "station.sim";
+  process.env.SFTP_USER = "simulated";
+  process.env.SFTP_PASS = "simulated";
   process.env.FILES_DIR = `${process.env.TMPDIR || "/tmp"}/radio-test-${process.pid}-${Date.now()}`;
   return { db: null as any, station: null as any };
 });

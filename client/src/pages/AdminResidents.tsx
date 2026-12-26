@@ -1,3 +1,4 @@
+import { useStation } from "@/lib/station";
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { apiRequest, queryClient } from '@/lib/queryClient';
 import { Button } from '@/components/ui/button';
@@ -38,6 +39,7 @@ interface AdminResidentsProps {
 
 export default function AdminResidents({ onLogout, currentUser = "admin" }: AdminResidentsProps) {
   const { toast } = useToast();
+  const station = useStation();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingResident, setEditingResident] = useState<Resident | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
@@ -212,8 +214,9 @@ INSTRUCTIONS:
       onLogout={onLogout}
       actions={
         <>
+          {station?.adminUrl && (
           <a
-            href="http://24.199.109.18/admin#/station/1/streamers"
+            href={`${station.adminUrl}/admin#/station/${station.stationId}/streamers`}
             target="_blank"
             rel="noopener noreferrer"
             className="text-sm text-gray-500 hover:text-gray-700 flex items-center gap-1"
@@ -221,6 +224,7 @@ INSTRUCTIONS:
             <ExternalLink className="w-3 h-3" />
             AzuraCast
           </a>
+          )}
           <Button onClick={() => setIsCreateOpen(true)} data-testid="button-create-resident">
             <Plus className="w-4 h-4 mr-2" />
             Add Resident
