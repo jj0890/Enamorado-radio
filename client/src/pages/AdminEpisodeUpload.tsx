@@ -33,6 +33,7 @@ interface AdminEpisodeUploadProps {
 export default function AdminEpisodeUpload({ onLogout, currentUser = "admin", userRole = "admin" }: AdminEpisodeUploadProps) {
   const queryClient = useQueryClient();
   const [uploadProgress, setUploadProgress] = useState<string>('');
+  const [heldWarning, setHeldWarning] = useState('');
   const [uploadStage, setUploadStage] = useState<UploadStage>('idle');
   const [uploadError, setUploadError] = useState<{ message: string; retryable: boolean; episodeId?: number } | null>(null);
   const [tracks, setTracks] = useState<TrackEntry[]>([{ timestamp: '', artist: '', title: '' }]);
@@ -58,6 +59,7 @@ export default function AdminEpisodeUpload({ onLogout, currentUser = "admin", us
   // Upload episode mutation
   const uploadMutation = useMutation({
     mutationFn: async (data: FormData) => {
+      setHeldWarning('');
       try {
         setUploadError(null);
         
@@ -108,6 +110,14 @@ export default function AdminEpisodeUpload({ onLogout, currentUser = "admin", us
       }
     },
     onSuccess: (result) => {
+      // Saved on this server but not on the station: say so, and keep the form as it is
+      if (result.warning) {
+        setUploadStage('idle');
+        setHeldWarning(result.warning);
+        setUploadError(null);
+        queryClient.invalidateQueries({ queryKey: ['/api/episodes'] });
+        return;
+      }
       setUploadStage('completed');
       setUploadProgress('✅ Episode uploaded successfully!');
       setUploadError(null);
@@ -555,6 +565,13 @@ export default function AdminEpisodeUpload({ onLogout, currentUser = "admin", us
                   {getStatusIcon()}
                   {uploadMutation.isPending ? 'Uploading...' : 'Upload to AzuraCast'}
                 </Button>
+
+                {heldWarning && (
+                  <div role="alert" className="p-4 border-2 border-amber-300 bg-amber-50 rounded text-sm text-amber-900">
+                    <p className="font-semibold">Saved, but not on the station</p>
+                    <p className="mt-1">{heldWarning}</p>
+                  </div>
+                )}
 
                 {/* Error Display with Retry */}
                 {uploadError && (

@@ -14,7 +14,7 @@ import {
   admins, episodes, episodeSubmissions, residents, schedule, showHosts, shows, type EpisodeSubmission,
 } from "../../shared/schema";
 import type { StaffSession } from "../adminAuth";
-import { publicFilesDir, submissionsDir } from "../filePaths";
+import { publicFilesDir, resolveStoredFile, submissionsDir } from "../filePaths";
 import { notify } from "../notifications/inbox";
 import { isProducer, requireProducer, requireRadio } from "./access";
 import { sendToStation, slugify, TransferBusy } from "./transfer";
@@ -343,8 +343,9 @@ export function registerRadioDesk(app: Express) {
 
   app.get("/api/studio/submissions/:id/audio", requireRadio, handle(async (req, res) => {
     const row = await reachable(req);
-    if (!row.audioFilePath || !fs.existsSync(row.audioFilePath)) throw new Refused(404, "No recording has been uploaded");
-    res.sendFile(path.resolve(row.audioFilePath), { headers: { "Cache-Control": "private, no-store" } });
+    const file = row.audioFilePath && resolveStoredFile(row.audioFilePath);
+    if (!file || !fs.existsSync(file)) throw new Refused(404, "No recording has been uploaded");
+    res.sendFile(path.resolve(file), { headers: { "Cache-Control": "private, no-store" } });
   }));
 
   app.post("/api/studio/submissions/:id/submit", requireRadio, handle(async (req, res) => {
@@ -475,7 +476,8 @@ export function registerRadioDesk(app: Express) {
     const [found] = await db.select({ file: episodeSubmissions.audioFilePath, status: episodes.status })
       .from(episodeSubmissions).innerJoin(episodes, eq(episodes.id, episodeSubmissions.archiveEpisodeId))
       .where(eq(episodes.id, id(req)));
-    if (!found?.file || found.status !== "published" || !fs.existsSync(found.file)) throw new Refused(404, "Not found");
-    res.sendFile(path.resolve(found.file));
+    const file = found?.file && resolveStoredFile(found.file);
+    if (!file || found.status !== "published" || !fs.existsSync(file)) throw new Refused(404, "Not found");
+    res.sendFile(path.resolve(file));
   }));
 }

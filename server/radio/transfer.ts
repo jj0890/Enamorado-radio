@@ -2,6 +2,7 @@
  * Puts an approved recording on the station and sets its time. Every finished step is saved,
  * so trying again after a failure carries on and never uploads the same recording twice.
  */
+import { resolveStoredFile } from "../filePaths";
 import path from "path";
 import { eq } from "drizzle-orm";
 import { db } from "../db";
@@ -33,7 +34,7 @@ export async function sendToStation(submission: EpisodeSubmission, airDate: Date
 
     if (!current.azuracastMediaPath) {
       const extension = path.extname(current.audioFileName ?? "").toLowerCase() || ".mp3";
-      const sent = await azuraCastManager.uploadEpisode(id, current.audioFilePath!, {
+      const sent = await azuraCastManager.uploadEpisode(id, resolveStoredFile(current.audioFilePath!), {
         title: current.title, showSlug: slugify(programme), artist: current.residentName, album: programme,
         fileName: `submission-${id}${extension}`,
       });

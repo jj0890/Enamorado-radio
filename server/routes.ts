@@ -62,7 +62,7 @@ import { notify } from "./notifications/inbox";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
 import { admins } from "@shared/schema";
-import { publicFilesDir, submissionsDir, uploadsDir } from "./filePaths";
+import { publicFilesDir, resolveStoredFile, submissionsDir, uploadsDir } from "./filePaths";
 
 /** Where a booked time stands by the clock alone. Whether it played is a separate, human, fact. */
 function timetableStatus(startsAt: Date | string, minutes: number) {
@@ -1030,14 +1030,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       } else if (uploadResult.errorType === 'sftp_connection' || uploadResult.errorType === 'network') {
         // AzuraCast unreachable — save episode locally so work isn't lost
         console.warn(`⚠️ AzuraCast unreachable, saving episode ${episode.id} as pending_sync`);
+        // Move the recording out of /tmp, which does not survive a restart
+        const kept = path.join(submissionsDir, `episode-${episode.id}${path.extname(audioFile.originalname).toLowerCase() || '.mp3'}`);
+        fs.mkdirSync(submissionsDir, { recursive: true });
+        fs.copyFileSync(audioFile.path, kept);
+        fs.unlinkSync(audioFile.path);
         await storage.updateEpisode(episode.id, {
           status: 'pending_sync',
-          audioUrl: audioFile.path // keep local temp path until droplet is back
+          audioUrl: kept
         });
         res.json({
           success: true,
           episode: await storage.getEpisodeById(episode.id),
-          warning: 'AzuraCast is unreachable — episode saved locally and will sync when your server is back online.',
+          warning: 'The station can’t be reached, so the recording was saved on this server. Nothing sends it automatically: upload it again once the station is back.',
           pendingSync: true,
         });
       } else {
@@ -2958,7 +2963,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const { pushToAzuraCast } = await import('./lib/azuracast');
           const fileName = (mix as any).fileName || `mix-${id}.mp3`;
           const result = await pushToAzuraCast(
-            (mix as any).filePath, 
+            resolveStoredFile((mix as any).filePath), 
             fileName
           );
 
@@ -2990,7 +2995,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const { pushToAzuraCast } = await import('./lib/azuracast');
       const fileName = (mix as any).fileName || `mix-${id}.mp3`;
-      const result = await pushToAzuraCast((mix as any).filePath, fileName);
+      const result = await pushToAzuraCast(resolveStoredFile((mix as any).filePath), fileName);
 
       if (result.success) {
         // Update mix with AzuraCast info
@@ -3191,13 +3196,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Add ID3 tags before uploading
       try {
-        await audioProcessor.tagLocalMp3((mix as any).filePath, mix.name, mix.title);
+        await audioProcessor.tagLocalMp3(resolveStoredFile((mix as any).filePath), mix.name, mix.title);
       } catch (error) {
         console.warn('Failed to add ID3 tags:', error);
       }
 
       const result = await azuracastIntegration.pushFileToAzuraCast(
-        (mix as any).filePath, 
+        resolveStoredFile((mix as any).filePath), 
         mix.name, 
         mix.title
       );
