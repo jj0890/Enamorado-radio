@@ -92,6 +92,7 @@ const ADMIN_WRITES = `
   post   /api/staff
   patch  /api/staff/:id
   post   /api/staff/:id/link
+  post   /api/staff/residents/:id/invite
 `;
 
 const EDITOR_WRITES = `
@@ -319,12 +320,17 @@ describe("write routes", () => {
   });
 
   it("keep resident routes closed to visitors and staff logins", async () => {
-    for (const route of list(RESIDENT_WRITES)) {
-      for (const handle of registrations(route)) {
-        expect(await guard(handle), route).toBe(401);
-        expect(await guard(handle, cookies.admin), route).toBe(401);
+    // Retired outright by default; still closed to everyone else if the old sign-in is reopened
+    for (const [setting, expected] of [[undefined, 410], ["on", 401]] as const) {
+      if (setting) process.env.RESIDENT_LEGACY_LOGIN = setting;
+      for (const route of list(RESIDENT_WRITES)) {
+        for (const handle of registrations(route)) {
+          expect(await guard(handle), route).toBe(expected);
+          expect(await guard(handle, cookies.admin), route).toBe(expected);
+        }
       }
     }
+    delete process.env.RESIDENT_LEGACY_LOGIN;
   });
 
   it.each(EVERYONE)("allow a %s only what that role covers", async (who) => {

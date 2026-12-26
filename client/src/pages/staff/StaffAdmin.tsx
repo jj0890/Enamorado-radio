@@ -10,7 +10,11 @@ import { staffApi, whoamiQuery } from "@/lib/staffApi";
 
 interface Account {
   id: number; username: string; displayName: string; email: string | null;
-  role: string; radioRole: string | null; status: "active" | "invited" | "deactivated";
+  role: string; radioRole: string | null; residentId: number | null; status: "active" | "invited" | "deactivated";
+}
+interface ResidentProfile {
+  id: number; username: string; displayName: string; showTitle: string | null;
+  isActive: boolean; account: Account | null;
 }
 interface SetupLink { path: string; purpose: "invite" | "reset"; expiresInHours: number }
 
@@ -37,7 +41,14 @@ export default function StaffAdmin() {
   const [form, setForm] = useState({ displayName: "", username: "", email: "", role: "contributor", radioRole: "" });
   const [link, setLink] = useState<{ name: string; url: string; hours: number; purpose: string } | null>(null);
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["/api/staff"] });
+  const { data: residents = [] } = useQuery<ResidentProfile[]>({
+    queryKey: ["/api/staff/residents"], queryFn: () => staffApi("GET", "/api/staff/residents"),
+  });
+
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["/api/staff"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/staff/residents"] });
+  };
   const failed = (e: Error) => toast({ title: e.message, variant: "destructive" });
   const show = (name: string, l: SetupLink) =>
     setLink({ name, url: window.location.origin + l.path, hours: l.expiresInHours, purpose: l.purpose });
@@ -51,8 +62,21 @@ export default function StaffAdmin() {
     },
     onError: failed,
   });
+  const inviteResident = useMutation({
+    mutationFn: async (p: ResidentProfile) => {
+      try {
+        return await staffApi<{ account: Account; link: SetupLink }>("POST", `/api/staff/residents/${p.id}/invite`, {});
+      } catch (error) {
+        const username = /username/i.test((error as Error).message) && window.prompt(`${(error as Error).message}\n\nUsername for ${p.displayName}:`);
+        if (!username) throw error;
+        return staffApi<{ account: Account; link: SetupLink }>("POST", `/api/staff/residents/${p.id}/invite`, { username });
+      }
+    },
+    onSuccess: ({ account, link }) => { show(account.displayName, link); refresh(); window.scrollTo({ top: 0 }); },
+    onError: failed,
+  });
   const update = useMutation({
-    mutationFn: ({ id, ...changes }: { id: number; role?: string; radioRole?: string | null; active?: boolean }) => staffApi("PATCH", `/api/staff/${id}`, changes),
+    mutationFn: ({ id, ...changes }: { id: number; role?: string; radioRole?: string | null; active?: boolean; residentId?: number | null }) => staffApi("PATCH", `/api/staff/${id}`, changes),
     onSuccess: () => { toast({ title: "Account updated" }); refresh(); },
     onError: failed,
   });
@@ -155,6 +179,43 @@ export default function StaffAdmin() {
           </tbody>
         </table>
       </div>
+
+      {residents.length > 0 && (
+        <section className="mt-10">
+          <h2 className="font-semibold">Residents</h2>
+          <p className="text-sm text-gray-500 mb-3">
+            Invite each resident, or link the account they already have. Their profile, show and earlier submissions come with them.
+          </p>
+          <ul className="bg-white border border-gray-200 rounded-lg divide-y">
+            {residents.map(p => (
+              <li key={p.id} className="p-3 flex flex-wrap items-center gap-3 text-sm" data-testid={`resident-${p.username}`}>
+                <span className="flex-1 min-w-40">
+                  <span className="font-medium">{p.displayName}</span>
+                  <span className="block text-xs text-gray-400">{[p.showTitle, !p.isActive && "switched off"].filter(Boolean).join(" · ")}</span>
+                </span>
+                {p.account ? (
+                  <>
+                    <span className="text-gray-500">Signs in as <span className="font-mono">{p.account.username}</span></span>
+                    <Badge variant={p.account.status === "active" ? "default" : "outline"}>{p.account.status}</Badge>
+                    <Button size="sm" variant="ghost" onClick={() =>
+                      window.confirm(`Unlink ${p.account!.username} from ${p.displayName}? The account stays, without this profile's submissions.`)
+                      && update.mutate({ id: p.account!.id, residentId: null })}>Unlink</Button>
+                  </>
+                ) : (
+                  <>
+                    <select className={select} aria-label={`Link ${p.displayName} to an account`} value=""
+                      onChange={e => e.target.value && update.mutate({ id: Number(e.target.value), residentId: p.id })}>
+                      <option value="">Link an existing account…</option>
+                      {accounts.filter(a => !a.residentId && a.status !== "deactivated").map(a => <option key={a.id} value={a.id}>{a.displayName} ({a.username})</option>)}
+                    </select>
+                    <Button size="sm" variant="outline" disabled={!p.isActive || inviteResident.isPending} onClick={() => inviteResident.mutate(p)}>Invite</Button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </AdminShell>
   );
 }

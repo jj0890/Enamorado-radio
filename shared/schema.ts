@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, timestamp, varchar, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, varchar, jsonb , type AnyPgColumn } from "drizzle-orm/pg-core";
 import { sql } from 'drizzle-orm';
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -329,6 +329,8 @@ export const admins = pgTable("admins", {
   email: text("email"),
   active: boolean("active").notNull().default(true),
   sessionVersion: integer("session_version").notNull().default(0), // bumped to sign an account out everywhere
+  // The DJ profile this account signs in for. Deleting a profile never deletes the account.
+  residentId: integer("resident_id").unique().references((): AnyPgColumn => residents.id, { onDelete: "set null" }),
 });
 
 // One-time links for first-time password setup and resets. Only a hash of the link's secret is stored.

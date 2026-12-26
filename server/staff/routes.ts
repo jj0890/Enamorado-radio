@@ -3,7 +3,8 @@ import type { Express, Request, Response } from "express";
 import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
-import { admins, staffNotifications, staffTokens, type Admin } from "../../shared/schema";
+import { admins, residents, showHosts, shows, staffNotifications, staffTokens, type Admin } from "../../shared/schema";
+import { slugify } from "../radio/transfer";
 import { requireRole } from "../roleAuth";
 import { limitAttempts } from "../loginLimit";
 import { setSessionCookie, type StaffSession } from "../adminAuth";
@@ -28,7 +29,11 @@ const newStaff = z.object({
   ...profileFields,
   displayName: z.string().trim().min(1, "Enter a name").max(80),
 });
-const staffChanges = z.object({ role: z.enum(STAFF_ROLES).optional(), radioRole, active: z.boolean().optional(), ...profileFields });
+const staffChanges = z.object({
+  role: z.enum(STAFF_ROLES).optional(), radioRole, active: z.boolean().optional(),
+  residentId: z.number().int().positive().nullable().optional(), ...profileFields,
+});
+const residentInvite = z.object({ username: newStaff.shape.username.optional() });
 const ownProfile = z.object({ ...profileFields, bio: optionalText(600), avatarUrl: webAddress });
 const newPassword = z.string().trim()
   .min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters`).max(200);
@@ -49,6 +54,7 @@ function accountView(a: Admin) {
     email: a.email,
     role: a.role,
     radioRole: a.radioRole,
+    residentId: a.residentId,
     status: !a.active ? "deactivated" : a.password === NO_PASSWORD ? "invited" : "active",
     createdAt: a.createdAt,
   };
@@ -171,11 +177,73 @@ export function registerStaffRoutes(app: Express) {
     res.status(201).json({ account: accountView(account), link: await issueLink(account) });
   });
 
+  // ── Moving residents onto staff accounts ──────────────────────────────────
+  app.get("/api/staff/residents", requireRole("admin"), async (_req, res) => {
+    const [profiles, accounts] = await Promise.all([
+      db.select().from(residents).orderBy(asc(residents.id)),
+      db.select().from(admins),
+    ]);
+    res.json(profiles.map(p => {
+      const account = accounts.find(a => a.residentId === p.id);
+      // Named fields only: the profile also holds passwords
+      return {
+        id: p.id, username: p.username, displayName: p.displayName, showTitle: p.showTitle,
+        isActive: p.isActive !== false, account: account ? accountView(account) : null,
+      };
+    }));
+  });
+
+  app.post("/api/staff/residents/:id/invite", requireRole("admin"), async (req, res) => {
+    const input = parse(residentInvite, req.body ?? {}, res);
+    if (!input) return;
+    const [profile] = await db.select().from(residents).where(eq(residents.id, Number(req.params.id) || 0));
+    if (!profile) return res.status(404).json({ error: "Resident profile not found" });
+    if (profile.isActive === false) return res.status(400).json({ error: "This resident profile is switched off" });
+
+    const everyone = await db.select().from(admins);
+    if (everyone.some(a => a.residentId === profile.id)) return res.status(409).json({ error: "This resident already has an account" });
+    const username = input.username ?? profile.username;
+    if (!newStaff.shape.username.safeParse(username).success) {
+      return res.status(400).json({ error: "Choose a username: 3–32 letters, numbers, dots, dashes or underscores" });
+    }
+    if (everyone.some(a => a.username.toLowerCase() === username.toLowerCase())) {
+      return res.status(409).json({ error: `"${username}" is taken. Choose another username, or link the existing account.` });
+    }
+
+    const account = await db.transaction(async tx => {
+      const [made] = await tx.insert(admins).values({
+        username, password: NO_PASSWORD, role: "viewer", radioRole: "dj", residentId: profile.id,
+        displayName: profile.displayName, email: profile.email,
+      }).returning();
+      // Their show becomes a programme they host, so they can keep submitting to it
+      const title = profile.showTitle?.trim();
+      if (title) {
+        const all = await tx.select().from(shows);
+        let show = all.find(x => x.title.toLowerCase() === title.toLowerCase());
+        if (!show) {
+          const slug = all.some(x => x.slug === slugify(title)) ? `${slugify(title)}-${profile.id}` : slugify(title);
+          [show] = await tx.insert(shows).values({ title, slug, description: profile.showDescription }).returning();
+        }
+        await tx.insert(showHosts).values({ showId: show.id, adminId: made.id });
+      }
+      return made;
+    });
+    res.status(201).json({ account: accountView(account), link: await issueLink(account) });
+  });
+
   app.patch("/api/staff/:id", requireRole("admin"), async (req, res) => {
     const changes = parse(staffChanges, req.body, res);
     if (!changes) return;
     const account = await findAccount(Number(req.params.id) || 0);
     if (!account) return res.status(404).json({ error: "Account not found" });
+
+    if (changes.residentId) {
+      const [profile] = await db.select({ id: residents.id }).from(residents).where(eq(residents.id, changes.residentId));
+      if (!profile) return res.status(404).json({ error: "Resident profile not found" });
+      const [taken] = await db.select({ id: admins.id }).from(admins)
+        .where(and(eq(admins.residentId, changes.residentId), ne(admins.id, account.id)));
+      if (taken) return res.status(409).json({ error: "That resident already has an account" });
+    }
 
     const accessChanges =
       (changes.role !== undefined && changes.role !== account.role) ||

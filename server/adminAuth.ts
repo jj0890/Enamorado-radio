@@ -14,6 +14,8 @@ export interface StaffSession {
   user: string;
   role: string;
   radioRole: string | null;
+  /** Set for a DJ whose account signs in for a resident profile. */
+  residentId?: number | null;
   displayName: string;
 }
 
@@ -90,7 +92,7 @@ export async function currentAccount(req: Request): Promise<StaffSession | null>
   const account = await storage.getAdminByUsername(session.user);
   if (!account || account.active === false || (session.v ?? 0) !== (account.sessionVersion ?? 0)) return null;
 
-  return { id: account.id, user: account.username, role: account.role, radioRole: account.radioRole ?? null, displayName: account.displayName || account.username };
+  return { id: account.id, user: account.username, role: account.role, radioRole: account.radioRole ?? null, residentId: account.residentId ?? null, displayName: account.displayName || account.username };
 }
 
 export function setSessionCookie(res: Response, account: Pick<Admin, 'username' | 'role' | 'sessionVersion'>) {
