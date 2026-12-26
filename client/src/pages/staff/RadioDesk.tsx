@@ -31,9 +31,9 @@ interface Slot {
 interface Streaming { username: string; password: string; mountPoint: string; canGoLive: boolean }
 interface Desk {
   me: { id: number; producer: boolean };
-  streaming: Streaming | null;
   programmes: Programme[]; slots: Slot[]; submissions: Recording[];
   people: { id: number; name: string; radioRole: string | null }[];
+  streaming: Streaming | null;
 }
 
 const DESK = ["/api/studio"];

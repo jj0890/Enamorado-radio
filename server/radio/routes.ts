@@ -193,11 +193,6 @@ export function registerRadioDesk(app: Express) {
 
     res.json({
       me: { id: account.id, producer },
-      // Their own live-streaming details, and nobody else's
-      streaming: profile && {
-        username: profile.azuracastUsername, password: profile.azuracastPassword,
-        mountPoint: profile.mountPoint, canGoLive: profile.canGoLive !== false,
-      },
       programmes: programmes.map(show => ({
         ...show,
         hosts: links.filter(l => l.showId === show.id)
@@ -209,6 +204,11 @@ export function registerRadioDesk(app: Express) {
       people: producer
         ? people.filter(p => p.active && (p.radioRole || p.role === "admin")).map(p => ({ id: p.id, name: name(p), radioRole: p.radioRole }))
         : [],
+      // Their own live-streaming details, and nobody else's
+      streaming: profile && {
+        username: profile.azuracastUsername, password: profile.azuracastPassword,
+        mountPoint: profile.mountPoint, canGoLive: profile.canGoLive !== false,
+      },
     });
   }));
 
