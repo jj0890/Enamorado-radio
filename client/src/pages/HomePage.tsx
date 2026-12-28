@@ -333,7 +333,7 @@ export default function Home() {
           {/* ── COMMUNITY FEED ───────────────────────────────────────── */}
           {blendedContent.length > 0 && (
             <section className="py-10 border-b border-paper-border">
-              <div className="flex items-center justify-between mb-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
                 <h2 className="font-display font-700 text-2xl uppercase tracking-wide text-foreground">
                   Community
                 </h2>

@@ -166,7 +166,7 @@ export default function RadioDesk({ onLogout }: { onLogout: () => void }) {
       <header className="bg-white border-b border-gray-200">
         <div className="max-w-5xl mx-auto px-4 min-h-14 py-2 flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono font-bold text-navy tracking-wider">ENAMORADO · RADIO</span>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             <NotificationBell />
             {editorial && <Button asChild variant="ghost" size="sm"><Link href="/admin">Newsroom</Link></Button>}
             <Button asChild variant="ghost" size="sm"><Link href="/admin/account">My account</Link></Button>

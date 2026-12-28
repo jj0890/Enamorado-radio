@@ -110,7 +110,7 @@ export default function AboutPageEnhanced() {
 function OverviewSection() {
   return (
     <div className="prose prose-lg dark:prose-invert max-w-none">
-      <h1 className="text-5xl font-serif text-gray-900 dark:text-white mb-6">
+      <h1 className="text-4xl sm:text-5xl break-words font-serif text-gray-900 dark:text-white mb-6">
         About Enamorado Radio
       </h1>
 
@@ -182,7 +182,7 @@ function OverviewSection() {
 function MissionSection() {
   return (
     <div className="prose prose-lg dark:prose-invert max-w-none">
-      <h1 className="text-5xl font-serif text-gray-900 dark:text-white mb-6">
+      <h1 className="text-4xl sm:text-5xl break-words font-serif text-gray-900 dark:text-white mb-6">
         Our Mission
       </h1>
 
@@ -243,7 +243,7 @@ function MissionSection() {
 function TeamSection() {
   return (
     <div className="prose prose-lg dark:prose-invert max-w-none">
-      <h1 className="text-5xl font-serif text-gray-900 dark:text-white mb-6">
+      <h1 className="text-4xl sm:text-5xl break-words font-serif text-gray-900 dark:text-white mb-6">
         Our Team
       </h1>
 
@@ -306,7 +306,7 @@ function TeamSection() {
 function GuidelinesSection() {
   return (
     <div className="prose prose-lg dark:prose-invert max-w-none">
-      <h1 className="text-5xl font-serif text-gray-900 dark:text-white mb-6">
+      <h1 className="text-4xl sm:text-5xl break-words font-serif text-gray-900 dark:text-white mb-6">
         Community Guidelines
       </h1>
 
@@ -362,7 +362,7 @@ function GuidelinesSection() {
 function ContactSection() {
   return (
     <div className="prose prose-lg dark:prose-invert max-w-none">
-      <h1 className="text-5xl font-serif text-gray-900 dark:text-white mb-6">
+      <h1 className="text-4xl sm:text-5xl break-words font-serif text-gray-900 dark:text-white mb-6">
         Contact Us
       </h1>
 
@@ -475,7 +475,7 @@ function ContactSection() {
 function NewsletterSection() {
   return (
     <div className="prose prose-lg dark:prose-invert max-w-none">
-      <h1 className="text-5xl font-serif text-gray-900 dark:text-white mb-6">
+      <h1 className="text-4xl sm:text-5xl break-words font-serif text-gray-900 dark:text-white mb-6">
         Newsletter
       </h1>
 

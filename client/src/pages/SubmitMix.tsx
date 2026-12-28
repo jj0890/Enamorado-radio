@@ -596,7 +596,7 @@ export default function SubmitMix() {
           </div>
 
           {/* Submit Button */}
-          <div className="flex items-center justify-between pt-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-6">
             <div className="text-sm font-mono text-gray-500 dark:text-gray-400">
               All submissions are reviewed by our team
             </div>

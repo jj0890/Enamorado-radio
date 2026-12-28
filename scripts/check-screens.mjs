@@ -12,13 +12,15 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { chromium } from "playwright";
+import * as playwright from "playwright";
 import { password, files, database, finish, withApp, cleanUp } from "./throwaway-app.mjs";
 
 const PUBLIC = ["/", "/radio", "/episodes", "/episode/1", "/schedule", "/residents", "/editorial", "/latest", "/about", "/about/newsletter", "/submit-mix"];
 const STAFF = ["/admin", "/admin/editorial/projects", "/admin/editorial-workflow", "/admin/content-curator",
   "/admin/hero-banners", "/admin/backups", "/admin/settings", "/admin/stats", "/admin/mix-manager", "/admin/radio", "/admin/staff"];
-const WIDTHS = [1440, 390];
+const WIDTHS = [1440, 768, 390, 320];
+/** chromium by default. BROWSER=firefox or BROWSER=webkit runs the same checks in the others. */
+const BROWSER = process.env.BROWSER || "chromium";
 /** Text below this contrast is as good as invisible. The usual guideline is 4.5. */
 const UNREADABLE = 2;
 
@@ -68,7 +70,10 @@ function measureText() {
     const colour = rgba(getComputedStyle(element).color);
     const shown = over([colour[0], colour[1], colour[2], colour[3] * opacity], background);
     const [a, b] = [light(shown.slice(0, 3)), light(background.slice(0, 3))].sort((x, y) => y - x);
-    results.push({ text: text.slice(0, 50), ratio: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100 });
+    const size = parseFloat(getComputedStyle(element).fontSize), weight = Number(getComputedStyle(element).fontWeight);
+    const needs = size >= 24 || (size >= 18.66 && weight >= 700) ? 3 : 4.5; // WCAG AA, large text may be lighter
+    const hex = c => "#" + c.slice(0, 3).map(v => Math.round(v).toString(16).padStart(2, "0")).join("");
+    results.push({ text: text.slice(0, 50), ratio: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100, needs, pair: `${size}px ${hex(shown)} on ${hex(background)}` });
   }
   return results;
 }
@@ -79,9 +84,11 @@ function bottomBars() {
     const style = getComputedStyle(el), box = el.getBoundingClientRect();
     return style.position === "fixed" && style.visibility !== "hidden" && style.display !== "none"
       && box.height > 30 && box.width > innerWidth * 0.5 && box.height < innerHeight * 0.6
-      && Math.abs(box.bottom - innerHeight) < 3;
+      && Math.abs(box.bottom - innerHeight) < 3
+      && el.textContent.trim() !== ""; // the empty notification area is not a bar
   });
-  return found.filter(el => !found.some(other => other !== el && other.contains(el))).length;
+  const outer = found.filter(el => !found.some(other => other !== el && other.contains(el)));
+  return outer.length > 1 ? outer.map(el => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 90)} "${el.textContent.trim().slice(0, 40)}"`) : outer;
 }
 
 const shots = process.env.SCREENSHOTS;
@@ -92,14 +99,20 @@ async function visit(page, url, address, width) {
   await page.waitForLoadState("networkidle").catch(() => {});
   await page.waitForTimeout(600);
   const at = `${address} at ${width}px`;
-  for (const { text, ratio } of await page.evaluate(measureText)) {
+  for (const { text, ratio, needs, pair } of await page.evaluate(measureText)) {
     if (ratio < UNREADABLE) problems.push(`${at}: unreadable text (${ratio}:1) "${text}"`);
-    else if (ratio < 4.5) faint.push(`${at}: ${ratio}:1 "${text}"`);
+    else if (ratio < needs) faint.push(`${at}: ${ratio}:1 ${pair} "${text}"`);
   }
   const bars = await page.evaluate(bottomBars);
-  if (bars > 1) problems.push(`${at}: ${bars} bars stacked at the bottom`);
+  if (bars.length > 1) problems.push(`${at}: ${bars.length} bars stacked at the bottom`);
+  if (bars.length > 1 && process.env.DETAIL) console.log(at, bars);
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (wide > 1) problems.push(`${at}: the page scrolls sideways by ${wide}px`);
+  if (wide > 1 && process.env.DETAIL) console.log(at, await page.evaluate(() => Array.from(document.querySelectorAll("body *"))
+    .filter(el => { if (el.getBoundingClientRect().right <= document.documentElement.clientWidth + 1) return false;
+      for (let at = el.parentElement; at && at !== document.body; at = at.parentElement) if (getComputedStyle(at).overflowX !== "visible") return false; return true; })
+    .filter((el, _, all) => !all.some(other => other !== el && el.contains(other))).slice(0, 4)
+    .map(el => `${el.tagName.toLowerCase()} "${String(el.className).slice(0, 70)}" [${el.textContent.trim().slice(0, 30)}] parent "${String(el.parentElement.className).slice(0, 70)}"`)));
   if (address.startsWith("/admin") && await page.getByRole("button", { name: "Dismiss announcement" }).count()) {
     problems.push(`${at}: the public announcement ticker is showing`);
   }
@@ -164,7 +177,7 @@ async function checkStates(page, url) {
 }
 
 if (shots) await mkdir(shots, { recursive: true });
-const browser = await chromium.launch();
+const browser = await playwright[BROWSER].launch();
 try {
   const release = await finish("npm", ["run", "release"]);
   assert.equal(release.code, 0, release.output);
@@ -186,6 +199,8 @@ try {
       for (const address of PUBLIC) await visit(page, url, address, width);
       const login = await context.request.post(`${url}/api/admin/login`, { data: { username: "smoke-admin", password } });
       assert.equal(login.status(), 200);
+      // The app marks this cookie Secure, which WebKit will not send to a plain local address
+      await context.addCookies((await context.cookies()).map(cookie => ({ ...cookie, secure: false, sameSite: "Lax" })));
       for (const address of STAFF) await visit(page, url, address, width);
       if (width > 1000) await checkStates(page, url);
       await checkPlayback(page, url);
