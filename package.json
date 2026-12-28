@@ -19,7 +19,8 @@
     "test:startup": "node scripts/smoke-production.mjs",
     "db:import-local": "tsx server/importLocalCollections.ts",
     "files:inventory": "tsx server/inventoryFiles.ts",
-    "test:screens": "node scripts/check-screens.mjs"
+    "test:screens": "node scripts/check-screens.mjs",
+    "test:public": "node scripts/check-public.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1145.0",
