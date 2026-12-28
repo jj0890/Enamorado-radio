@@ -463,7 +463,7 @@ function ContactSection() {
           </Link>
           <Link href="/about/newsletter">
             <button className="px-4 py-2 border border-navy text-navy dark:border-navy-light dark:text-navy-light font-sans text-sm hover:bg-navy hover:text-white dark:hover:bg-navy-light dark:hover:text-black transition-colors">
-              Subscribe to Newsletter
+              About the Newsletter
             </button>
           </Link>
         </div>
@@ -480,35 +480,20 @@ function NewsletterSection() {
       </h1>
 
       <p className="text-xl text-gray-600 dark:text-gray-400 leading-relaxed mb-8">
-        Stay updated with the latest from Enamorado Radio.
+        A newsletter from Enamorado Radio is planned.
       </p>
 
       <div className="my-12 p-8 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 not-prose">
         <h2 className="text-2xl font-serif text-gray-900 dark:text-white mb-4">
-          Subscribe
+          Not open yet
         </h2>
-        <p className="text-gray-600 dark:text-gray-400 font-sans text-sm leading-relaxed mb-6">
-          Get weekly updates on new shows, editorial features, and community highlights
-          delivered straight to your inbox.
+        <p className="text-gray-600 dark:text-gray-400 font-sans text-sm leading-relaxed">
+          Sign-up is not open yet, so nothing is collected here.
         </p>
-
-        <form className="flex gap-2">
-          <input
-            type="email"
-            placeholder="your@email.com"
-            className="flex-1 px-4 py-3 border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-white font-sans text-sm focus:outline-none focus:ring-2 focus:ring-navy dark:focus:ring-navy-light"
-          />
-          <button
-            type="submit"
-            className="px-6 py-3 bg-navy text-white font-sans text-sm hover:bg-navy-dark dark:bg-navy-light dark:text-black dark:hover:bg-navy transition-colors"
-          >
-            Subscribe
-          </button>
-        </form>
       </div>
 
       <h2 className="text-2xl font-serif text-gray-900 dark:text-white mt-12 mb-4">
-        What You'll Get
+        What It Will Cover
       </h2>
 
       <ul className="space-y-3 text-gray-600 dark:text-gray-400">
@@ -534,9 +519,6 @@ function NewsletterSection() {
         </li>
       </ul>
 
-      <p className="text-sm text-gray-500 dark:text-gray-500 mt-8">
-        We respect your privacy. Unsubscribe anytime. No spam, ever.
-      </p>
     </div>
   );
 }

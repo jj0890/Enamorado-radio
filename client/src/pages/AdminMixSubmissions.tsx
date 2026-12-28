@@ -167,12 +167,14 @@ export default function AdminMixSubmissions({ onLogout, currentUser = "admin" }:
       key: 'submittedAt',
       header: 'Submitted',
       sortable: true,
-      render: (mix) => <DateCell date={mix.submittedAt} />,
+      render: (mix) => <DateCell date={mix.submittedAt ?? (mix as { date?: string }).date ?? ''} />,
     },
     {
       key: 'url',
       header: 'Link',
-      render: (mix) => (
+      render: (mix) => !mix.url ? (
+        <span className="text-sm text-gray-700">Uploaded file, cannot be played here yet</span>
+      ) : (
         <a 
           href={mix.url} 
           target="_blank" 

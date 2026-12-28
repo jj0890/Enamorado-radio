@@ -117,6 +117,9 @@ export default function HeroBannersAdmin() {
       </nav>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <p role="note" className="mb-6 border border-amber-700 bg-amber-50 text-amber-900 rounded p-4 text-sm">
+          Banners are saved, but no public page shows them yet. Activating one does not change the site.
+        </p>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           {/* Upload Form */}
           <Card data-testid="card-upload">

@@ -91,12 +91,12 @@ export default function AdminDashboard({ onLogout, currentUser = "admin" }: Admi
 
   // Build real activity from recent submissions
   const { data: recentMixes = [] } = useQuery<any[]>({
-    queryKey: ['/api/mix-submissions'],
+    queryKey: ['/api/admin/mixes'],
     select: (data) => data.slice(0, 5),
     refetchInterval: 60000,
   });
   const { data: recentApplications = [] } = useQuery<any[]>({
-    queryKey: ['/api/admin/applications'],
+    queryKey: ['/api/resident-applications'],
     select: (data) => data.slice(0, 3),
     refetchInterval: 60000,
   });
@@ -106,9 +106,9 @@ export default function AdminDashboard({ onLogout, currentUser = "admin" }: Admi
       id: m.id,
       type: m.status === 'featured' ? 'mix_featured' : 'mix_approved',
       description: m.status === 'featured' ? 'featured mix' : 'submitted mix',
-      actor: m.reviewedBy || m.name || 'community',
+      actor: m.reviewedBy || m.artist || 'community',
       targetName: m.title,
-      createdAt: m.reviewedAt || m.submittedAt || m.createdAt || new Date().toISOString(),
+      createdAt: m.reviewedAt || m.date || m.createdAt,
     })),
     ...recentApplications.map((a: any): ActivityItem => ({
       id: a.id + 10000,

@@ -38,11 +38,11 @@ export default function AdminContentCurator() {
   });
 
   const { data: playlists = [] } = useQuery<ContentItem[]>({
-    queryKey: ['/api/playlists/submissions'],
+    queryKey: ['/api/editor/playlists'],
   });
 
   const { data: albums = [] } = useQuery<ContentItem[]>({
-    queryKey: ['/api/albums/suggestions'],
+    queryKey: ['/api/admin/albums/suggestions'],
   });
 
   const { data: stationPlaylists = [], error: playlistError } = useQuery<{ id: number; name: string }[]>({
@@ -208,11 +208,11 @@ export default function AdminContentCurator() {
                         id: playlist.id,
                         type: 'playlist',
                         title: playlist.title,
-                        submitter: playlist.submitterName,
+                        submitter: playlist.curatorName,
                         genre: playlist.genre,
                         status: playlist.status || 'pending',
-                        submittedAt: playlist.createdAt,
-                        url: playlist.platformUrl
+                        submittedAt: playlist.submittedAt,
+                        url: playlist.playlistUrl
                       }}
                     />
                   ))
@@ -232,9 +232,9 @@ export default function AdminContentCurator() {
                         id: album.id,
                         type: 'album',
                         title: `${album.title} - ${album.artist}`,
-                        submitter: album.submitterName || 'Anonymous',
+                        submitter: album.suggestedBy,
                         genre: album.genre,
-                        status: 'approved',
+                        status: album.status === 'accepted' ? 'approved' : album.status,
                         submittedAt: album.createdAt,
                         url: album.spotifyUrl
                       }}
