@@ -41,7 +41,7 @@ export default function AudioProgressBar({ seekable = false, className = '' }: A
   if (showLiveMode) {
     return (
       <div className={`flex items-center gap-3 text-xs font-mono ${className}`} data-testid="progress-bar-live">
-        <span className="text-gray-600 dark:text-gray-400">{formatTime(currentTime)}</span>
+        <span className="text-gray-400">{formatTime(currentTime)}</span>
         <div 
           className="flex-1 h-1 bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden pointer-events-none cursor-default"
           style={{ pointerEvents: 'none', cursor: 'default' }}
@@ -51,7 +51,7 @@ export default function AudioProgressBar({ seekable = false, className = '' }: A
             style={{ width: `${Math.min(progress, 100)}%`, pointerEvents: 'none' }}
           />
         </div>
-        <span className="text-navy text-[10px] uppercase">LIVE</span>
+        <span className="text-[#8FAE5E] text-[10px] uppercase">LIVE</span>
       </div>
     );
   }
@@ -59,7 +59,7 @@ export default function AudioProgressBar({ seekable = false, className = '' }: A
   // For VOD/episodes, show seekable progress bar
   return (
     <div className={`flex items-center gap-3 text-xs font-mono ${className}`} data-testid="progress-bar-vod">
-      <span className="text-gray-600 dark:text-gray-400">{formatTime(currentTime)}</span>
+      <span className="text-gray-400">{formatTime(currentTime)}</span>
       <div 
         className="flex-1 h-1 bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden cursor-pointer group relative"
         onClick={handleSeek}
@@ -74,7 +74,7 @@ export default function AudioProgressBar({ seekable = false, className = '' }: A
           <div className="h-full bg-red-400/30" />
         </div>
       </div>
-      <span className="text-gray-600 dark:text-gray-400">{formatTime(duration)}</span>
+      <span className="text-gray-400">{formatTime(duration)}</span>
     </div>
   );
 }

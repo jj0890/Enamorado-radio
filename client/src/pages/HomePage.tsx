@@ -206,7 +206,7 @@ export default function Home() {
         {/* ── HERO ─────────────────────────────────────────────────── */}
         <section className="bg-[#090909] border-b border-paper-border py-16 sm:py-24 flex flex-col items-center text-center">
           {/* Eyebrow */}
-          <div className="flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.2em] text-white/30 mb-7">
+          <div className="flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.2em] text-white/60 mb-7">
             <span className="w-8 h-px bg-white/10" />
             San Antonio · Independent Radio
             <span className="w-8 h-px bg-white/10" />
@@ -222,7 +222,7 @@ export default function Home() {
           </h1>
 
           {/* Sub */}
-          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-white/30 mt-2 mb-12">
+          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-white/60 mt-2 mb-12">
             Community-powered · Always on
           </p>
 
@@ -243,7 +243,7 @@ export default function Home() {
               <div className="font-display font-black uppercase text-[13px] tracking-[0.04em] text-white">
                 Enamorado Radio
               </div>
-              <div className="font-mono text-[10px] text-white/40 mt-0.5 truncate tracking-[0.04em]">
+              <div className="font-mono text-[10px] text-white/60 mt-0.5 truncate tracking-[0.04em]">
                 {heroTrackLine}
               </div>
             </div>
@@ -345,7 +345,7 @@ export default function Home() {
                       className={[
                         "font-mono text-xs uppercase tracking-widest px-3 py-1 border transition-colors",
                         contentFilter === value
-                          ? "border-blue bg-blue text-white"
+                          ? "border-[#2B6CD8] bg-[#2B6CD8] text-white"
                           : "border-paper-border text-ink-muted hover:border-blue hover:text-foreground",
                       ].join(" ")}
                     >

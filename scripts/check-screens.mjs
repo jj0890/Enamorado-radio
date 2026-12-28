@@ -6,8 +6,8 @@
  *   npx playwright install chromium      (once)
  *   SMOKE_DATABASE_URL=postgres://user:password@127.0.0.1:5432/postgres npm run test:screens
  *
- * Set SCREENSHOTS to a folder to keep a picture of every screen, and FAINT=1 to list text that
- * is readable but below the usual contrast guideline.
+ * Set SCREENSHOTS to a folder to keep a picture of every screen. BROWSER=firefox or
+ * BROWSER=webkit runs it in those, and DETAIL=1 names what overflows or stacks.
  */
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -21,8 +21,6 @@ const STAFF = ["/admin", "/admin/editorial/projects", "/admin/editorial-workflow
 const WIDTHS = [1440, 768, 390, 320];
 /** chromium by default. BROWSER=firefox or BROWSER=webkit runs the same checks in the others. */
 const BROWSER = process.env.BROWSER || "chromium";
-/** Text below this contrast is as good as invisible. The usual guideline is 4.5. */
-const UNREADABLE = 2;
 
 /** Runs in the page: every piece of visible text on a flat background, with its contrast. */
 function measureText() {
@@ -73,7 +71,7 @@ function measureText() {
     const size = parseFloat(getComputedStyle(element).fontSize), weight = Number(getComputedStyle(element).fontWeight);
     const needs = size >= 24 || (size >= 18.66 && weight >= 700) ? 3 : 4.5; // WCAG AA, large text may be lighter
     const hex = c => "#" + c.slice(0, 3).map(v => Math.round(v).toString(16).padStart(2, "0")).join("");
-    results.push({ text: text.slice(0, 50), ratio: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100, needs, pair: `${size}px ${hex(shown)} on ${hex(background)}` });
+    results.push({ text: text.slice(0, 50), ratio: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100, needs, pair: `${size}px ${hex(shown)} on ${hex(background)}`, cls: String(element.className).slice(0, 160) });
   }
   return results;
 }
@@ -92,16 +90,15 @@ function bottomBars() {
 }
 
 const shots = process.env.SCREENSHOTS;
-const problems = [], faint = [];
+const problems = [];
 
 async function visit(page, url, address, width) {
-  await page.goto(url + address);
+  await page.goto(url + address, { waitUntil: "domcontentloaded" }); // outside fonts and images must not hang the run
   await page.waitForLoadState("networkidle").catch(() => {});
   await page.waitForTimeout(600);
   const at = `${address} at ${width}px`;
-  for (const { text, ratio, needs, pair } of await page.evaluate(measureText)) {
-    if (ratio < UNREADABLE) problems.push(`${at}: unreadable text (${ratio}:1) "${text}"`);
-    else if (ratio < needs) faint.push(`${at}: ${ratio}:1 ${pair} "${text}"`);
+  for (const { text, ratio, needs, pair, cls } of await page.evaluate(measureText)) {
+    if (ratio < needs) problems.push(`${at}: text too faint (${ratio}:1, needs ${needs}:1, ${pair}) "${text}"${process.env.DETAIL ? ` .${cls}` : ""}`);
   }
   const bars = await page.evaluate(bottomBars);
   if (bars.length > 1) problems.push(`${at}: ${bars.length} bars stacked at the bottom`);
@@ -212,9 +209,8 @@ try {
   await cleanUp();
 }
 
-if (process.env.FAINT) console.log(`\nFaint but readable (${faint.length}):\n  ${faint.join("\n  ")}`);
 if (problems.length) {
   console.error(`\n${problems.length} problem(s):\n  ${problems.join("\n  ")}`);
   process.exit(1);
 }
-console.log(`Screen checks passed: ${(PUBLIC.length + STAFF.length) * WIDTHS.length} screens. ${faint.length} faint text(s), not failing.`);
+console.log(`Screen checks passed: ${(PUBLIC.length + STAFF.length) * WIDTHS.length} screens in ${BROWSER}.`);

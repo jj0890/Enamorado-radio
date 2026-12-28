@@ -315,14 +315,14 @@ export function EpisodePlayer({ episode }: EpisodePlayerProps) {
           <div className="flex items-center gap-4 mb-6">
             <h3 className="font-display font-black uppercase text-2xl tracking-wide text-white">Tracklist</h3>
             {tracks.length > 0 && (
-              <span className="font-mono text-xs uppercase tracking-widest text-white/30">{tracks.length} tracks</span>
+              <span className="font-mono text-xs uppercase tracking-widest text-white/60">{tracks.length} tracks</span>
             )}
           </div>
 
           {tracks.length === 0 ? (
             <div className="border border-white/10 py-12 flex flex-col items-center gap-3">
               <Music className="w-8 h-8 text-white/20" />
-              <p className="font-mono text-xs uppercase tracking-widest text-white/30">
+              <p className="font-mono text-xs uppercase tracking-widest text-white/60">
                 No tracklist for this episode
               </p>
             </div>
@@ -360,7 +360,7 @@ export function EpisodePlayer({ episode }: EpisodePlayerProps) {
                         {track.artist}
                       </span>
                       {track.title && (
-                        <span className="font-mono text-[13px] text-white/40 transition-colors group-hover:text-white/60">
+                        <span className="font-mono text-[13px] text-white/60 transition-colors group-hover:text-white/80">
                           {" "}— {track.title}
                         </span>
                       )}

@@ -24,8 +24,8 @@
   /* Warm near-black with the faintest olive tint */
   --ink:          hsl(75, 8%, 10%);    /* #191E15 */
   --ink-soft:     hsl(75, 6%, 22%);    /* #363D32 */
-  --ink-muted:    hsl(72, 5%, 40%);    /* #676E62 */
-  --ink-faint:    hsl(70, 4%, 58%);    /* #979D93 */
+  --ink-muted:    hsl(72, 5%, 38%);    /* 4.5:1 or better on every paper shade */
+  --ink-faint:    hsl(70, 4%, 43%);    /* 4.5:1 on paper */
 
   /* Warm near-white parchment */
   --paper:        hsl(50, 14%, 96%);   /* #F6F4EF */

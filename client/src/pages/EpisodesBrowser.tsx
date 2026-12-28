@@ -163,7 +163,7 @@ export default function EpisodesBrowser() {
                   <span>{episode.hostName}</span>
                 </div>
                 
-                <div className="flex items-center justify-between text-sm text-gray-500 mb-3">
+                <div className="flex items-center justify-between text-sm text-gray-400 mb-3">
                   <div className="flex items-center">
                     <Calendar className="h-4 w-4 mr-1" />
                     <span>{formatDate(episode.airDate)}</span>

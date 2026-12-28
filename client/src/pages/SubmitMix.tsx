@@ -230,7 +230,7 @@ export default function SubmitMix() {
           <CollapsibleTrigger asChild>
             <button
               type="button"
-              className="w-full bg-navy-light dark:bg-navy text-white p-6 rounded-lg flex items-center justify-between hover:bg-navy dark:hover:bg-navy-light transition-colors"
+              className="w-full bg-navy dark:bg-navy text-white p-6 rounded-lg flex items-center justify-between hover:bg-navy-dark dark:hover:bg-navy-light transition-colors"
               data-testid="button-toggle-guide"
             >
               <div className="flex items-center gap-3">
@@ -239,7 +239,7 @@ export default function SubmitMix() {
                   <h2 className="text-xl font-mono font-bold">
                     How to Make a Mix
                   </h2>
-                  <p className="text-sm text-white/80 font-mono">
+                  <p className="text-sm text-white font-mono">
                     New to mixing? Learn how to turn your Spotify playlist into a seamless mix
                   </p>
                 </div>
@@ -408,20 +408,20 @@ export default function SubmitMix() {
                   onClick={() => setUploadMode('url')}
                   className={`flex-1 p-3 border-2 rounded-lg font-mono text-sm transition-colors ${
                     uploadMode === 'url' 
-                      ? 'border-navy bg-red-50 dark:bg-red-950 text-red-600 dark:text-navy-light' 
+                      ? 'border-navy bg-red-50 dark:bg-red-950 text-red-700 dark:text-navy-light' 
                       : 'border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500'
                   }`}
                 >
                   <ExternalLink className="w-4 h-4 mx-auto mb-1" />
                   Platform URL
-                  <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">SoundCloud, Mixcloud, direct .mp3 link</div>
+                  <div className="text-xs text-gray-600 dark:text-gray-400 mt-1">SoundCloud, Mixcloud, direct .mp3 link</div>
                 </button>
                 <button
                   type="button"
                   onClick={() => setUploadMode('file')}
                   className={`flex-1 p-3 border-2 rounded-lg font-mono text-sm transition-colors ${
                     uploadMode === 'file' 
-                      ? 'border-navy bg-red-50 dark:bg-red-950 text-red-600 dark:text-navy-light' 
+                      ? 'border-navy bg-red-50 dark:bg-red-950 text-red-700 dark:text-navy-light' 
                       : 'border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500'
                   }`}
                 >
