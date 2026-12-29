@@ -92,11 +92,14 @@ try {
     for (const [address, table, column] of await visit(url, list)) {
       if (reviewed.has(table)) problems.push(`${address} shows unpublished ${table}.${column}`);
     }
-    await seed(t => (t === "episodes" || t === "guides" ? "published" : "approved"));
-    const approved = await visit(url, list);
-    assert(approved.length, "nothing published was returned, so the check proves nothing");
-    for (const [address, table, column] of approved) {
-      if (PRIVATE.test(column)) problems.push(`${address} shows private ${table}.${column}`);
+    // Then every state in which something may be shown: private details must stay behind
+    for (const status of ["approved", "featured", "scheduled", "active"]) {
+      await seed(t => (t === "episodes" || t === "guides" ? "published" : status));
+      const shown = await visit(url, list);
+      assert(shown.length, `nothing was returned for ${status} records, so the check proves nothing`);
+      for (const [address, table, column] of shown) {
+        if (PRIVATE.test(column)) problems.push(`${address} shows private ${table}.${column} (${status})`);
+      }
     }
   });
   console.log(`Asked ${list.length} addresses as a signed-out visitor.`);

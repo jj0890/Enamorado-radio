@@ -1788,7 +1788,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         mixes = mixes.slice(0, parseInt(limit as string));
       }
 
-      const serializedMixes = mixes.map(serializeMix);
+      const serializedMixes = mixes.map(serializeMix).map(publicView);
 
       console.log(`GET /api/mixes/featured - Found ${serializedMixes.length} featured mixes`);
       res.json(serializedMixes);
@@ -2316,7 +2316,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         status: 'featured', 
         limit: 5 
       });
-      res.json(featuredMixes);
+      res.json(featuredMixes.map(publicView));
     } catch (error) {
       console.error('Error fetching featured submissions:', error);
       res.json([]);
