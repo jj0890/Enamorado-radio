@@ -34,6 +34,15 @@ export default function AudioProgressBar({ seekable = false, className = '' }: A
     actions.seek(newTime);
   };
 
+  // Arrow keys move ten seconds; Home and End jump to either end
+  const handleKey = (e: React.KeyboardEvent) => {
+    if (!seekable || !duration) return;
+    const to = { ArrowLeft: currentTime - 10, ArrowRight: currentTime + 10, Home: 0, End: duration }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    actions.seek(Math.min(Math.max(to, 0), duration));
+  };
+
   // Auto-detect mode: if isLive flag is set OR seekable is false, show live mode
   const showLiveMode = isLive || !seekable;
   
@@ -63,6 +72,14 @@ export default function AudioProgressBar({ seekable = false, className = '' }: A
       <div 
         className="flex-1 h-1 bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden cursor-pointer group relative"
         onClick={handleSeek}
+        onKeyDown={handleKey}
+        role="slider"
+        tabIndex={0}
+        aria-label="Position in this recording"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(duration || 0)}
+        aria-valuenow={Math.round(currentTime)}
+        aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`}
         data-testid="progress-bar-seekable"
       >
         <div 

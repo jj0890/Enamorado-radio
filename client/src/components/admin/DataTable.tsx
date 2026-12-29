@@ -418,7 +418,8 @@ export default function DataTable<T extends { id: number | string }>({
                               className="h-8 w-8 p-0"
                               data-testid={`row-actions-${id}`}
                             >
-                              <MoreHorizontal className="w-4 h-4" />
+                              <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+                              <span className="sr-only">Actions for this row</span>
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">

@@ -346,7 +346,7 @@ export function EpisodePlayer({ episode }: EpisodePlayerProps) {
                     {/* Timestamp */}
                     <span className={[
                       "font-mono text-[11px] tabular-nums min-w-[36px] shrink-0 transition-colors",
-                      isActive ? "text-blue" : "text-white/25 group-hover:text-white/50",
+                      isActive ? "text-blue" : "text-white/60 group-hover:text-white/80",
                     ].join(" ")}>
                       {hasTimestamp ? formatTimestamp(track.timestamp!) : `${String(index + 1).padStart(2, '0')}`}
                     </span>

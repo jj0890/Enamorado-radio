@@ -291,3 +291,20 @@ input[type="range"]::-moz-range-thumb {
   cursor: pointer;
   transition: all 0.2s ease;
 }
+
+/* Keyboard users can always see where they are. Components with their own ring override this. */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+/* Honour the system setting for less movement. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .animate-ticker, .animate-marquee { animation: none !important; }
+}

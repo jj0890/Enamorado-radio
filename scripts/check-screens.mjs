@@ -93,7 +93,13 @@ const shots = process.env.SCREENSHOTS;
 const problems = [];
 
 async function visit(page, url, address, width) {
-  await page.goto(url + address, { waitUntil: "domcontentloaded" }); // outside fonts and images must not hang the run
+  // Outside fonts and images must not hang the run. Firefox under test now and then stalls on a
+  // navigation while the server is healthy, so one more try, and say that it happened.
+  const open = () => page.goto(url + address, { waitUntil: "domcontentloaded", timeout: 15_000 });
+  await open().catch(error => {
+    console.log(`retrying ${address} at ${width}px: ${error.message.split("\n")[0]}`);
+    return open();
+  });
   await page.waitForLoadState("networkidle").catch(() => {});
   await page.waitForTimeout(600);
   const at = `${address} at ${width}px`;
@@ -159,6 +165,10 @@ async function checkStates(page, url) {
   await expect("/admin/community", "not saying there are no members");
   await expect("/admin/hero-banners", "no public page shows them yet");
   await expect("/about/newsletter", "nothing is collected here");
+  await answer("**/api/latest**", 500, { error: "boom" });
+  await expect("/latest", "could not be loaded");
+  await answer("**/api/published-content", 500, { error: "boom" });
+  await expect("/editorial", "Stories could not be loaded");
   const list = "**/api/episodes";
   await answer(list, 200, []);
   await expect("/episodes", "No episodes yet");
