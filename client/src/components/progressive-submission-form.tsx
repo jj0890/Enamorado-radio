@@ -25,7 +25,7 @@ export default function ProgressiveSubmissionForm({ onClose, initialKind }: Prog
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
   // Next Sunday as the concrete review date shown to submitters
   const nextSunday = (() => {
@@ -36,17 +36,17 @@ export default function ProgressiveSubmissionForm({ onClose, initialKind }: Prog
 
   const handleSubmit = async () => {
     setSubmitting(true);
-    setSubmitError(false);
+    setSubmitError("");
     try {
       const res = await fetch("/api/community-submissions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ kind, title, description, externalUrl: url, authorName: name }),
       });
-      if (!res.ok) throw new Error("Non-2xx response");
+      if (!res.ok) throw new Error(res.status === 429 ? (await res.json()).error : "");
       setStep("done");
-    } catch {
-      setSubmitError(true);
+    } catch (error) {
+      setSubmitError((error as Error).message || "Something went wrong. Please try again or email us directly.");
     } finally {
       setSubmitting(false);
     }
@@ -129,7 +129,7 @@ export default function ProgressiveSubmissionForm({ onClose, initialKind }: Prog
               {submitError && (
                 <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
                   <AlertCircle className="w-4 h-4 shrink-0" />
-                  Something went wrong. Please try again or email us directly.
+                  {submitError}
                 </div>
               )}
 

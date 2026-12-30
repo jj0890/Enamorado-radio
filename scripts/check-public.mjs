@@ -101,6 +101,22 @@ try {
         if (PRIVATE.test(column)) problems.push(`${address} shows private ${table}.${column} (${status})`);
       }
     }
+
+    // The forms that need no sign-in stop accepting after a while. Run last: it uses the allowance up.
+    const post = address => fetch(url + address, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    for (const [allowance, addresses] of [
+      [5, ["/api/public/mixes/upload"]],
+      [5, ["/api/auth/signup"]],
+      [20, ["/api/mixes", "/api/public/playlists", "/api/albums/suggest", "/api/magazine/submit", "/api/community-submissions"]],
+    ]) {
+      for (let i = 0; i < allowance; i++) {
+        if ((await post(addresses[0])).status === 429) problems.push(`${addresses[0]} refused after only ${i} requests`);
+      }
+      for (const address of addresses) {
+        const { status } = await post(address);
+        if (status !== 429) problems.push(`${address} has no limit: request ${allowance + 1} answered ${status}`);
+      }
+    }
   });
   console.log(`Asked ${list.length} addresses as a signed-out visitor.`);
 } finally {
