@@ -134,32 +134,87 @@ function tone(seconds = 30) {
   return Buffer.concat([header, data]);
 }
 
-/** Start an episode, leave its page, and it should still be playing in the one player. */
-async function checkPlayback(page, url) {
-  // Keep a note of what the audio did, so a failure on a machine we cannot open says why
-  await page.addInitScript(() => {
-    window.__audio = [];
-    const play = HTMLMediaElement.prototype.play;
-    HTMLMediaElement.prototype.play = function () {
-      if (!this.__watched) {
-        this.__watched = true;
-        for (const name of ["playing", "pause", "error", "stalled", "ended", "emptied", "abort"]) {
-          this.addEventListener(name, () => window.__audio.push(
-            `${name} at ${this.currentTime.toFixed(1)}s${this.error ? ` (error ${this.error.code}: ${this.error.message})` : ""}`));
-        }
-      }
-      return play.call(this);
-    };
-  });
+/** What the audio element is really doing, whatever the buttons say. */
+const audioState = page => page.evaluate(() => {
+  const all = document.querySelectorAll("audio"), a = all[0];
+  return {
+    elements: all.length, same: a === window.__audio, src: a.currentSrc, time: a.currentTime,
+    paused: a.paused, ready: a.readyState, error: a.error && `${a.error.code} ${a.error.message}`,
+    events: window.__events,
+  };
+});
+
+/** Wait for the position to move on a full second, so a slow machine is not mistaken for a stopped one. */
+const advances = (page, from) => page.waitForFunction(
+  from => document.querySelector("audio").currentTime > from + 1, from, { timeout: 15_000 },
+).then(() => true, () => false);
+
+/** A recording that will not load says so, and pressing play again tries again. */
+async function checkRecovery(page, url, width) {
+  const problem = what => problems.push(`failed recording at ${width}px: ${what}`);
+  await page.route("**/*.wav", route => route.fulfill({ status: 503, body: "" }));
   await page.goto(url + "/episode/1");
   await page.getByTestId("button-play-pause-controls").click();
-  const playing = () => page.getByRole("button", { name: "Pause this episode" }).first().waitFor({ timeout: 8000 });
-  if (!await playing().then(() => true, () => false)) return problems.push("/episode/1: pressing play did not start the episode");
+  const message = page.getByText("This could not be played");
+  if (!await message.waitFor({ timeout: 8000 }).then(() => true, () => false)) problem("nothing says it failed");
+  const button = page.getByTestId("button-sticky-play-pause");
+  if (await button.getAttribute("title") !== "Play") problem(`the player claims to be playing`);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await button.click();
+  if (!await advances(page, 0)) return problem(`pressing play again did not recover. Audio: ${JSON.stringify(await audioState(page).catch(() => null))}`);
+  if (await message.count()) problem("the message stays after the recording plays");
+  await button.click();
+}
+
+/**
+ * Start an episode and leave its page. The same recording must carry on from where it was, in the
+ * same audio element, without loading again, and the player must say what the audio is doing.
+ */
+async function checkPlayback(page, url, width) {
+  const fail = async what => problems.push(`playback at ${width}px: ${what}. Audio: ${JSON.stringify(await audioState(page))}`);
+  await page.goto(url + "/episode/1");
+  await page.getByTestId("button-play-pause-controls").waitFor();
+  await page.evaluate(() => {
+    window.__audio = document.querySelector("audio");
+    window.__events = [];
+    for (const name of ["loadstart", "emptied", "playing", "waiting", "stalled", "pause", "ended", "error"]) {
+      window.__audio.addEventListener(name, () => window.__events.push(`${name}@${window.__audio.currentTime.toFixed(1)}`));
+    }
+  });
+  await page.getByTestId("button-play-pause-controls").click();
+  if (!await advances(page, 0)) return fail("pressing play did not move the recording forward");
+
+  const before = await audioState(page);
+  const seen = before.events.length;
   await page.getByTestId("link-back-home").click();
-  await page.waitForTimeout(1500);
-  const player = page.getByTestId("button-sticky-play-pause");
-  if (await player.getAttribute("title") !== "Pause") problems.push(`leaving the episode page stopped playback. Audio: ${(await page.evaluate(() => window.__audio)).join("; ")}`);
-  if (!await page.getByTestId("sticky-radio-player").getByText("Last bus home").count()) problems.push("the player does not name the episode that is playing");
+  await page.waitForURL(url + "/");
+  // The episode page's own button goes away with the page; the bottom player is what is left
+  const player = page.getByTestId("sticky-radio-player"), button = page.getByTestId("button-sticky-play-pause");
+  await button.waitFor();
+  if (await page.evaluate(() => !window.__audio)) return problems.push(`playback at ${width}px: leaving the episode reloaded the page`);
+
+  const after = await audioState(page);
+  if (after.elements !== 1 || !after.same) await fail("the audio element was replaced or doubled");
+  if (after.src !== before.src) await fail("the recording changed");
+  if (after.time < before.time) await fail(`the position went back from ${before.time}`);
+  if (!await advances(page, after.time)) return fail("the recording stopped moving after leaving the episode");
+  const since = (await audioState(page)).events.slice(seen).filter(e => /^(loadstart|emptied|pause|ended|error)@/.test(e));
+  if (since.length) await fail(`leaving the episode caused ${since.join(", ")}`);
+  if (!await player.getByText("Last bus home").count()) await fail("the player does not name the episode");
+
+  // The button must follow the audio, both ways
+  const shows = title => page.waitForFunction(
+    title => document.querySelector('[data-testid="button-sticky-play-pause"]')?.title === title, title, { timeout: 5_000 },
+  ).then(() => true, () => false);
+  if (!await shows("Pause")) return fail("the player offers Play while the recording is playing");
+  await button.click();
+  if (!await shows("Play")) await fail("the player did not change after pressing pause");
+  const paused = await audioState(page);
+  if (!paused.paused) return fail("pressing pause did not pause the audio");
+  await button.click();
+  if (!await advances(page, paused.time)) return fail("playing again did not continue the recording");
+  if ((await audioState(page)).src !== before.src) await fail("playing again changed the recording");
+  if (!await shows("Pause")) await fail("the player offers Play after playing again");
 }
 
 /** What each screen says when the server has nothing, or fails. */
@@ -225,7 +280,8 @@ try {
       await context.addCookies((await context.cookies()).map(cookie => ({ ...cookie, secure: false, sameSite: "Lax" })));
       for (const address of STAFF) await visit(page, url, address, width);
       if (width > 1000) await checkStates(page, url);
-      await checkPlayback(page, url);
+      await checkRecovery(page, url, width);
+      await checkPlayback(page, url, width);
       await context.close();
     }
   });

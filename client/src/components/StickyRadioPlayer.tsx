@@ -218,6 +218,12 @@ export default function StickyRadioPlayer() {
           )}
         </button>
 
+        {state.status === 'error' && (
+          <p role="alert" className="px-4 py-2 text-center text-sm text-white border-b border-white/10">
+            This could not be played. Check your connection and press play to try again.
+          </p>
+        )}
+
         {/* Collapsed Mini Bar - Always visible at top */}
         <div 
           className={`flex items-center h-10 px-2 md:px-4 gap-2 md:gap-3 border-b border-white/5 ${isCollapsed ? '' : 'hidden'}`}

@@ -62,6 +62,11 @@ class AudioController {
     if (!sameMediaSource(this.audio.src, src, window.location.href)) {
       this.audio.src = src;
       console.log('🎵 Audio source set to:', src);
+    } else if (this.audio.error) {
+      // A source that failed stays failed until it is loaded again. Keep the place in a recording.
+      const at = this.audio.currentTime;
+      this.audio.load();
+      if (at > 0) this.audio.currentTime = at;
     }
     try {
       await this.audio.play();
