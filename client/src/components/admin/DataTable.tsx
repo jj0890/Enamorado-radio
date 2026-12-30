@@ -293,7 +293,8 @@ export default function DataTable<T extends { id: number | string }>({
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto">
+      {/* relative: keeps hidden labels in the rows inside this scroll box */}
+      <div className="relative overflow-x-auto">
         <table className="w-full">
           <thead className="bg-gray-50 border-b border-gray-200">
             <tr>
