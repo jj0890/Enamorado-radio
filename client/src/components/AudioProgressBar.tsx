@@ -43,6 +43,9 @@ export default function AudioProgressBar({ seekable = false, className = '' }: A
     actions.seek(Math.min(Math.max(to, 0), duration));
   };
 
+  // Nothing chosen yet: there is no position to show, and nothing to call live
+  if (!state.src) return null;
+
   // Auto-detect mode: if isLive flag is set OR seekable is false, show live mode
   const showLiveMode = isLive || !seekable;
   
@@ -60,7 +63,7 @@ export default function AudioProgressBar({ seekable = false, className = '' }: A
             style={{ width: `${Math.min(progress, 100)}%`, pointerEvents: 'none' }}
           />
         </div>
-        <span className="text-[#8FAE5E] text-[10px] uppercase">LIVE</span>
+        {state.status === 'playing' && <span className="text-[#8FAE5E] text-[10px] uppercase">LIVE</span>}
       </div>
     );
   }

@@ -226,6 +226,9 @@ async function checkStates(page, url) {
       .catch(() => problems.push(`${address}: expected to read "${text}"`));
     await page.unrouteAll();
   };
+  // No station is connected here, so nothing may claim to be on air
+  await expect("/", "Not broadcasting right now");
+  if (await page.getByText(/^(on air|live)$/i).and(page.locator("div, span")).count()) problems.push("/: claims to be on air with no station");
   await answer("**/api/editorial/projects", 500, { error: "boom" });
   await expect("/admin/editorial/projects", "Projects could not be loaded");
   await answer("**/api/nowplaying-enhanced", 500, { error: "boom" });
