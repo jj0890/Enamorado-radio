@@ -43,7 +43,7 @@ export default function Home() {
   const { state: audioState, actions: audioActions } = useAudio();
   const isPlaying = audioState.status === 'playing';
 
-  const { data: nowPlaying } = useQuery<NowPlayingData>({
+  const { data: nowPlaying, isError: stationFailed } = useQuery<NowPlayingData>({
     queryKey: ['/api/nowplaying'],
     refetchInterval: 10000,
   });
@@ -58,6 +58,8 @@ export default function Home() {
     : nowTitle && nowArtist
       ? `${nowTitle} — ${nowArtist}`
       : 'San Antonio · Live Stream';
+  // "On air" only when the station says it is playing something
+  const onAir = !stationFailed && (isLive || (!!nowTitle && nowTitle !== 'Station Offline'));
 
   const handleHeroPlay = async () => {
     if (isPlaying) {
@@ -244,15 +246,17 @@ export default function Home() {
                 Enamorado Radio
               </div>
               <div className="font-mono text-[10px] text-white/60 mt-0.5 truncate tracking-[0.04em]">
-                {heroTrackLine}
+                {onAir ? heroTrackLine : 'Not broadcasting right now'}
               </div>
             </div>
 
             <div className="flex flex-col items-end gap-2.5 flex-shrink-0">
-              <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--live-dot)] flex items-center gap-1.5">
-                <span className="w-[5px] h-[5px] rounded-full bg-[var(--live-dot)] animate-live-pulse" />
-                On Air
-              </div>
+              {onAir && (
+                <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--live-dot)] flex items-center gap-1.5">
+                  <span className="w-[5px] h-[5px] rounded-full bg-[var(--live-dot)] animate-live-pulse" />
+                  On Air
+                </div>
+              )}
               {isPlaying && (
                 <div className="flex items-center gap-[2px] h-5">
                   {[6, 14, 20, 10, 16, 7, 12].map((h, i) => (
