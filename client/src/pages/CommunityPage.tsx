@@ -75,7 +75,7 @@ export default function CommunityPage() {
         {/* ── Filters + search ────────────────────────────────────── */}
         <div className="flex flex-col sm:flex-row gap-4 mb-10">
           {/* Type filters */}
-          <div className="flex gap-0 border border-paper-border">
+          <div className="flex flex-wrap gap-0 border border-paper-border">
             {FILTERS.map(({ value, label }) => (
               <button
                 key={value}

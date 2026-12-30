@@ -13,12 +13,18 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import * as playwright from "playwright";
+import { createRequire } from "node:module";
 import { password, files, database, finish, withApp, cleanUp } from "./throwaway-app.mjs";
 
-const PUBLIC = ["/", "/radio", "/episodes", "/episode/1", "/schedule", "/residents", "/editorial", "/latest", "/about", "/about/newsletter", "/submit-mix"];
+const PUBLIC = ["/", "/radio", "/episodes", "/episode/1", "/schedule", "/residents", "/editorial", "/latest", "/about", "/about/newsletter", "/submit-mix",
+  "/login", "/signup", "/open-calls", "/community", "/submit"];
 const STAFF = ["/admin", "/admin/editorial/projects", "/admin/editorial-workflow", "/admin/content-curator",
   "/admin/hero-banners", "/admin/backups", "/admin/settings", "/admin/stats", "/admin/mix-manager", "/admin/radio", "/admin/staff"];
 const WIDTHS = [1440, 768, 390, 320];
+/** The standard scanner, for what the measurements below do not look at. */
+const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+const AXE_RULES = ["color-contrast", "meta-viewport", "button-name", "link-name", "label", "select-name",
+  "aria-input-field-name", "aria-toggle-field-name", "image-alt"];
 /** chromium by default. BROWSER=firefox or BROWSER=webkit runs the same checks in the others. */
 const BROWSER = process.env.BROWSER || "chromium";
 
@@ -105,6 +111,14 @@ async function visit(page, url, address, width) {
   const at = `${address} at ${width}px`;
   for (const { text, ratio, needs, pair, cls } of await page.evaluate(measureText)) {
     if (ratio < needs) problems.push(`${at}: text too faint (${ratio}:1, needs ${needs}:1, ${pair}) "${text}"${process.env.DETAIL ? ` .${cls}` : ""}`);
+  }
+  await page.addScriptTag({ path: AXE });
+  const scanned = await page.evaluate(rules => window.axe.run(document, { runOnly: { type: "rule", values: rules } }), AXE_RULES);
+  for (const { id, nodes } of scanned.violations) {
+    for (const node of nodes.slice(0, 3)) {
+      const ratio = node.any[0]?.data?.contrastRatio;
+      problems.push(`${at}: ${id}${ratio ? ` ${ratio}:1 ${node.any[0].data.fgColor} on ${node.any[0].data.bgColor}` : ""} ${node.html.slice(0, 120)}`);
+    }
   }
   const bars = await page.evaluate(bottomBars);
   if (bars.length > 1) problems.push(`${at}: ${bars.length} bars stacked at the bottom`);
@@ -266,6 +280,9 @@ try {
       values ($1, 'A host', 'A series', 'An invented episode.', now(), 3600, $2, 'Soul', '{soul,oldies}', $3)`,
       [title, `/uploads/none-${i}.wav`, JSON.stringify([{ artist: "An artist", title: "A song", timestamp: 0 }])]);
   }
+  // A broadcast still to come, so the home page draws its dates
+  await database.query(`insert into schedule (title, host_name, scheduled_at, duration) values
+    ('Night bus', 'A host', now() + interval '2 days', 60)`);
   await database.query(`insert into editorial_projects (title, type, status, description) values
     ('A draft essay', 'essay', 'in-review', 'An invented draft.')`);
 

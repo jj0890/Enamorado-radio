@@ -216,7 +216,7 @@ export default function EditorialProjects() {
                   value={newProject.type}
                   onValueChange={(value) => setNewProject({ ...newProject, type: value as ProjectType })}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Type">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -293,7 +293,7 @@ export default function EditorialProjects() {
       {/* Filters */}
       <div className="flex flex-wrap gap-4 mb-6">
         <Select value={filterStatus} onValueChange={(value) => setFilterStatus(value as WorkflowStatus | "all")}>
-          <SelectTrigger className="w-48">
+          <SelectTrigger className="w-48" aria-label="Filter by status">
             <SelectValue placeholder="Filter by status" />
           </SelectTrigger>
           <SelectContent>
@@ -307,7 +307,7 @@ export default function EditorialProjects() {
         </Select>
 
         <Select value={filterType} onValueChange={(value) => setFilterType(value as ProjectType | "all")}>
-          <SelectTrigger className="w-48">
+          <SelectTrigger className="w-48" aria-label="Filter by type">
             <SelectValue placeholder="Filter by type" />
           </SelectTrigger>
           <SelectContent>
