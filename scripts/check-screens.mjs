@@ -136,6 +136,21 @@ function tone(seconds = 30) {
 
 /** Start an episode, leave its page, and it should still be playing in the one player. */
 async function checkPlayback(page, url) {
+  // Keep a note of what the audio did, so a failure on a machine we cannot open says why
+  await page.addInitScript(() => {
+    window.__audio = [];
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      if (!this.__watched) {
+        this.__watched = true;
+        for (const name of ["playing", "pause", "error", "stalled", "ended", "emptied", "abort"]) {
+          this.addEventListener(name, () => window.__audio.push(
+            `${name} at ${this.currentTime.toFixed(1)}s${this.error ? ` (error ${this.error.code}: ${this.error.message})` : ""}`));
+        }
+      }
+      return play.call(this);
+    };
+  });
   await page.goto(url + "/episode/1");
   await page.getByTestId("button-play-pause-controls").click();
   const playing = () => page.getByRole("button", { name: "Pause this episode" }).first().waitFor({ timeout: 8000 });
@@ -143,7 +158,7 @@ async function checkPlayback(page, url) {
   await page.getByTestId("link-back-home").click();
   await page.waitForTimeout(1500);
   const player = page.getByTestId("button-sticky-play-pause");
-  if (await player.getAttribute("title") !== "Pause") problems.push("leaving the episode page stopped playback");
+  if (await player.getAttribute("title") !== "Pause") problems.push(`leaving the episode page stopped playback. Audio: ${(await page.evaluate(() => window.__audio)).join("; ")}`);
   if (!await page.getByTestId("sticky-radio-player").getByText("Last bus home").count()) problems.push("the player does not name the episode that is playing");
 }
 
