@@ -29,8 +29,7 @@ interface MixSubmission {
   artUrl?: string;
   featureOnSite?: boolean;
   pushToAzura?: boolean;
-  filePath?: string;
-  fileName?: string;
+  hasFile?: boolean;
   submittedAt: string;
   status: 'pending' | 'approved' | 'featured';
   approvedAt?: string;
@@ -171,9 +170,11 @@ export default function AdminMixSubmissions({ onLogout, currentUser = "admin" }:
     },
     {
       key: 'url',
-      header: 'Link',
+      header: 'Listen',
       render: (mix) => !mix.url ? (
-        <span className="text-sm text-gray-700">Uploaded file, cannot be played here yet</span>
+        mix.hasFile
+          ? <audio controls preload="none" className="h-10 w-56" src={`/api/mixes/${mix.id}/audio`} aria-label={`Play ${mix.title}`} />
+          : <span className="text-sm text-gray-700">No file or link</span>
       ) : (
         <a 
           href={mix.url} 
@@ -239,7 +240,7 @@ export default function AdminMixSubmissions({ onLogout, currentUser = "admin" }:
 
       {/* Tabs and Data Table */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="bg-gray-100">
+        <TabsList className="bg-gray-100 h-auto flex-wrap justify-start">
           <TabsTrigger value="all" data-testid="tab-all">
             All ({allSubmissions.length})
           </TabsTrigger>

@@ -149,6 +149,32 @@ const advances = (page, from) => page.waitForFunction(
   from => document.querySelector("audio").currentTime > from + 1, from, { timeout: 15_000 },
 ).then(() => true, () => false);
 
+/** A visitor sends in a recording. Staff can listen to it; nobody signed out can. */
+async function checkSubmittedRecording(page, url, width) {
+  const problem = what => problems.push(`submitted recording at ${width}px: ${what}`);
+  const title = `Sent in at ${width}`;
+  const sent = await fetch(`${url}/api/public/mixes/upload`, { method: "POST", body: (() => {
+    const form = new FormData();
+    form.set("name", "A visitor"); form.set("title", title); form.set("genre", "Soul");
+    form.set("file", new Blob([tone()], { type: "audio/wav" }), "set.wav");
+    return form;
+  })() });
+  if (sent.status !== 201) return problem(`sending it answered ${sent.status}`);
+  const { id } = await sent.json();
+  const outsider = await fetch(`${url}/api/mixes/${id}/audio`);
+  if (outsider.status !== 401) problem(`a signed-out request for the file answered ${outsider.status}`);
+
+  await visit(page, url, "/admin/mix-submissions", width);
+  const player = page.getByLabel(`Play ${title}`);
+  if (!await player.waitFor({ timeout: 8000 }).then(() => true, () => false)) return problem("staff are offered no way to play it");
+  await player.evaluate(audio => audio.play());
+  const moved = await page.waitForFunction(
+    label => document.querySelector(`audio[aria-label="${label}"]`).currentTime > 1, `Play ${title}`, { timeout: 15_000 },
+  ).then(() => true, () => false);
+  if (!moved) problem(`it does not play: ${await player.evaluate(a => a.error && `${a.error.code} ${a.error.message}`)}`);
+  await player.evaluate(audio => audio.pause());
+}
+
 /** A recording that will not load says so, and pressing play again tries again. */
 async function checkRecovery(page, url, width) {
   const problem = what => problems.push(`failed recording at ${width}px: ${what}`);
@@ -280,6 +306,7 @@ try {
       await context.addCookies((await context.cookies()).map(cookie => ({ ...cookie, secure: false, sameSite: "Lax" })));
       for (const address of STAFF) await visit(page, url, address, width);
       if (width > 1000) await checkStates(page, url);
+      await checkSubmittedRecording(page, url, width);
       await checkRecovery(page, url, width);
       await checkPlayback(page, url, width);
       await context.close();

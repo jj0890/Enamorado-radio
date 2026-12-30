@@ -21,6 +21,7 @@ export interface UIMix {
   rescannedAt?: Date | null;
   playlistLinkedAt?: Date | null;
   name?: string;
+  hasFile?: boolean;
 }
 
 /**
@@ -84,6 +85,7 @@ export function serializeMix(row: MixSubmission): UIMix {
     uploadedAt: row.uploadedAt ?? undefined,
     rescannedAt: row.rescannedAt ?? undefined,
     playlistLinkedAt: row.playlistLinkedAt ?? undefined,
-    name: row.name
+    name: row.name,
+    hasFile: Boolean((row as any).filePath) // whether there is a recording to listen to, never where
   };
 }

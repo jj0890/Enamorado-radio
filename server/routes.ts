@@ -3990,7 +3990,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Configure multer for public uploads
   const publicUploads = multer({
-    dest: uploadsDir,
+    dest: submissionsDir, // awaiting review, so not served to the public
     limits: { fileSize: 200 * 1024 * 1024 }, // 200MB
     fileFilter: (req, file, cb) => {
       const ok = /^audio\//.test(file.mimetype) || /\.mp3$/i.test(file.originalname);
@@ -4029,6 +4029,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(201).json({ success: true, id: submission.id });
     } catch (e: any) {
       res.status(500).json({ error: e.message || 'upload failed' });
+    }
+  });
+
+  // STAFF: listen to a submitted recording before deciding on it
+  app.get('/api/mixes/:id/audio', requireRole('editor'), async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const mix = Number.isInteger(id) ? await storage.getMixSubmission(id) : undefined;
+      const file = mix?.filePath ? path.resolve(resolveStoredFile(mix.filePath)) : "";
+      // Only ever from the two upload folders, whatever the record says
+      const allowed = [submissionsDir, uploadsDir].some(dir => file.startsWith(path.resolve(dir) + path.sep));
+      if (!allowed || !fs.existsSync(file)) return res.status(404).json({ error: 'There is no recording file for this submission' });
+      const types: Record<string, string> = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.flac': 'audio/flac' };
+      res.sendFile(file, { headers: {
+        'Content-Type': types[path.extname(mix!.fileName || file).toLowerCase()] ?? 'audio/mpeg',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'private, no-store',
+      } });
+    } catch (error) {
+      console.error('Error sending submitted recording:', error);
+      res.status(500).json({ error: 'The recording could not be opened' });
     }
   });
 
