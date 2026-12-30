@@ -346,7 +346,7 @@ export function EpisodePlayer({ episode }: EpisodePlayerProps) {
                     {/* Timestamp */}
                     <span className={[
                       "font-mono text-[11px] tabular-nums min-w-[36px] shrink-0 transition-colors",
-                      isActive ? "text-blue" : "text-white/60 group-hover:text-white/80",
+                      isActive ? "text-[var(--blue)]" : "text-white/60 group-hover:text-white/80",
                     ].join(" ")}>
                       {hasTimestamp ? formatTimestamp(track.timestamp!) : `${String(index + 1).padStart(2, '0')}`}
                     </span>
@@ -355,7 +355,7 @@ export function EpisodePlayer({ episode }: EpisodePlayerProps) {
                     <div className="flex-1 min-w-0">
                       <span className={[
                         "font-mono text-[13px] font-medium transition-colors",
-                        isActive ? "text-blue" : "text-white group-hover:text-white",
+                        isActive ? "text-[var(--blue)]" : "text-white group-hover:text-white",
                       ].join(" ")}>
                         {track.artist}
                       </span>

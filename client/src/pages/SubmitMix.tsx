@@ -471,7 +471,7 @@ export default function SubmitMix() {
                   Genre *
                 </Label>
                 <Select value={formData.genre} onValueChange={(value) => handleInputChange('genre', value)}>
-                  <SelectTrigger className="font-mono border-gray-300 dark:border-gray-600 focus:border-navy dark:focus:border-navy">
+                  <SelectTrigger id="genre" aria-label="Genre" className="font-mono border-gray-300 dark:border-gray-600 focus:border-navy dark:focus:border-navy">
                     <SelectValue placeholder="Select a genre" />
                   </SelectTrigger>
                   <SelectContent>

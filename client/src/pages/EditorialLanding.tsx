@@ -512,7 +512,7 @@ export default function EditorialLanding() {
               </span>
             </Link>
             <Link href="/about/editorial">
-              <span className="inline-flex items-center gap-1 font-mono text-xs uppercase tracking-[0.18em] opacity-40 hover:opacity-80 transition-opacity cursor-pointer">
+              <span className="inline-flex items-center gap-1 font-mono text-xs uppercase tracking-[0.18em] opacity-60 hover:opacity-90 transition-opacity cursor-pointer">
                 About Our Editorial <ArrowRight className="w-3 h-3" />
               </span>
             </Link>

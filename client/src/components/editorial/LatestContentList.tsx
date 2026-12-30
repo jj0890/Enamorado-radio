@@ -137,7 +137,7 @@ export default function LatestContentList({
 
               {/* Date */}
               <div className="flex-shrink-0 text-right">
-                <time className="text-sm text-gray-500 dark:text-gray-400 font-mono flex items-center gap-2">
+                <time className="text-sm text-muted-foreground font-mono flex items-center gap-2">
                   <Calendar className="w-4 h-4" />
                   {formatDate(item.submittedAt)}
                 </time>

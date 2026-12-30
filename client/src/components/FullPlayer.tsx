@@ -208,6 +208,7 @@ export function FullPlayer({
             </Button>
             
             <Slider
+              aria-label="Volume"
               value={[playbackState.isMuted ? 0 : playbackState.volume * 100]}
               onValueChange={(value) => controls.setVolume(value[0] / 100)}
               max={100}

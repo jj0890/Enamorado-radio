@@ -316,13 +316,15 @@ export default function AdminShell({
                 className="lg:hidden"
                 onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
                 data-testid="button-mobile-menu"
+                aria-label={mobileSidebarOpen ? "Close menu" : "Open menu"}
+                aria-expanded={mobileSidebarOpen}
               >
                 {mobileSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
               </Button>
 
               {/* Breadcrumbs */}
               <nav className="flex items-center gap-2 text-sm min-w-0 whitespace-nowrap overflow-hidden">
-                <Link href="/admin">
+                <Link href="/admin" aria-label="Admin">
                   <span className="hidden sm:inline text-gray-500 hover:text-gray-700 cursor-pointer">Admin</span>
                 </Link>
                 {breadcrumbs.map((crumb, index) => (
