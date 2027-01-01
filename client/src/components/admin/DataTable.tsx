@@ -248,6 +248,7 @@ export default function DataTable<T extends { id: number | string }>({
               disabled={isLoading}
               className="h-9"
               data-testid="button-refresh"
+              aria-label="Refresh"
             >
               <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             </Button>
