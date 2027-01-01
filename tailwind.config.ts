@@ -5,6 +5,7 @@ export default {
   content: ["./client/index.html", "./client/src/**/*.{js,jsx,ts,tsx}"],
   theme: {
     extend: {
+      textColor: { blue: { DEFAULT: "var(--blue-text)" } },
       fontFamily: {
         display: ["Barlow Condensed", "sans-serif"],
         sans:    ["Inter", "system-ui", "-apple-system", "sans-serif"],

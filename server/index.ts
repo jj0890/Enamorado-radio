@@ -284,6 +284,10 @@ validateAdminCredentials();
     throw err;
   });
 
+  // An address the API does not have is an error. Without this it would get the home page
+  // with "200 OK", and a form sending there would report success while saving nothing.
+  app.use('/api', (_req, res) => res.status(404).json({ error: 'That feature is not available.' }));
+
   // importantly only setup vite in development and after
   // setting up all the other routes so the catch-all route
   // doesn't interfere with the other routes

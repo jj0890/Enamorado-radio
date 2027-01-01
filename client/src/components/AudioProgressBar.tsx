@@ -34,6 +34,18 @@ export default function AudioProgressBar({ seekable = false, className = '' }: A
     actions.seek(newTime);
   };
 
+  // Arrow keys move ten seconds; Home and End jump to either end
+  const handleKey = (e: React.KeyboardEvent) => {
+    if (!seekable || !duration) return;
+    const to = { ArrowLeft: currentTime - 10, ArrowRight: currentTime + 10, Home: 0, End: duration }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    actions.seek(Math.min(Math.max(to, 0), duration));
+  };
+
+  // Nothing chosen yet: there is no position to show, and nothing to call live
+  if (!state.src) return null;
+
   // Auto-detect mode: if isLive flag is set OR seekable is false, show live mode
   const showLiveMode = isLive || !seekable;
   
@@ -41,7 +53,7 @@ export default function AudioProgressBar({ seekable = false, className = '' }: A
   if (showLiveMode) {
     return (
       <div className={`flex items-center gap-3 text-xs font-mono ${className}`} data-testid="progress-bar-live">
-        <span className="text-gray-600 dark:text-gray-400">{formatTime(currentTime)}</span>
+        <span className="text-gray-400">{formatTime(currentTime)}</span>
         <div 
           className="flex-1 h-1 bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden pointer-events-none cursor-default"
           style={{ pointerEvents: 'none', cursor: 'default' }}
@@ -51,7 +63,7 @@ export default function AudioProgressBar({ seekable = false, className = '' }: A
             style={{ width: `${Math.min(progress, 100)}%`, pointerEvents: 'none' }}
           />
         </div>
-        <span className="text-navy text-[10px] uppercase">LIVE</span>
+        {state.status === 'playing' && <span className="text-[#8FAE5E] text-[10px] uppercase">LIVE</span>}
       </div>
     );
   }
@@ -59,10 +71,18 @@ export default function AudioProgressBar({ seekable = false, className = '' }: A
   // For VOD/episodes, show seekable progress bar
   return (
     <div className={`flex items-center gap-3 text-xs font-mono ${className}`} data-testid="progress-bar-vod">
-      <span className="text-gray-600 dark:text-gray-400">{formatTime(currentTime)}</span>
+      <span className="text-gray-400">{formatTime(currentTime)}</span>
       <div 
         className="flex-1 h-1 bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden cursor-pointer group relative"
         onClick={handleSeek}
+        onKeyDown={handleKey}
+        role="slider"
+        tabIndex={0}
+        aria-label="Position in this recording"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(duration || 0)}
+        aria-valuenow={Math.round(currentTime)}
+        aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`}
         data-testid="progress-bar-seekable"
       >
         <div 
@@ -74,7 +94,7 @@ export default function AudioProgressBar({ seekable = false, className = '' }: A
           <div className="h-full bg-red-400/30" />
         </div>
       </div>
-      <span className="text-gray-600 dark:text-gray-400">{formatTime(duration)}</span>
+      <span className="text-gray-400">{formatTime(duration)}</span>
     </div>
   );
 }

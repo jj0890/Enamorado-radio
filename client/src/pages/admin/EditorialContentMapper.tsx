@@ -208,7 +208,7 @@ export default function EditorialContentMapper() {
   return (
     <AdminShell
       title="Content Mapper"
-      subtitle="Assign editorial and radio content to homepage display slots"
+      subtitle="Slots are saved, but no public page reads them yet. Saving does not change the homepage."
       breadcrumbs={[{ label: "Editorial Production" }, { label: "Content Mapper" }]}
       actions={
         <Button

@@ -38,7 +38,8 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const off1 = audioController.on("play", () => dispatch({ status: "playing" }));
-    const off2 = audioController.on("pause", () => dispatch({ status: "paused" }));
+    // Some browsers pause after an error; that must not read as an ordinary pause
+    const off2 = audioController.on("pause", () => dispatch({ status: audioController.el.error ? "error" : "paused" }));
     const off3 = audioController.on("timeupdate", () =>
       dispatch({
         currentTime: audioController.el.currentTime,

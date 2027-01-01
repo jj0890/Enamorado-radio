@@ -6,21 +6,27 @@
  *   npx playwright install chromium      (once)
  *   SMOKE_DATABASE_URL=postgres://user:password@127.0.0.1:5432/postgres npm run test:screens
  *
- * Set SCREENSHOTS to a folder to keep a picture of every screen, and FAINT=1 to list text that
- * is readable but below the usual contrast guideline.
+ * Set SCREENSHOTS to a folder to keep a picture of every screen. BROWSER=firefox or
+ * BROWSER=webkit runs it in those, and DETAIL=1 names what overflows or stacks.
  */
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { chromium } from "playwright";
+import * as playwright from "playwright";
+import { createRequire } from "node:module";
 import { password, files, database, finish, withApp, cleanUp } from "./throwaway-app.mjs";
 
-const PUBLIC = ["/", "/radio", "/episodes", "/episode/1", "/schedule", "/residents", "/editorial", "/latest", "/about", "/submit-mix"];
+const PUBLIC = ["/", "/radio", "/episodes", "/episode/1", "/schedule", "/residents", "/editorial", "/latest", "/about", "/about/newsletter", "/submit-mix",
+  "/login", "/signup", "/open-calls", "/community", "/submit"];
 const STAFF = ["/admin", "/admin/editorial/projects", "/admin/editorial-workflow", "/admin/content-curator",
   "/admin/hero-banners", "/admin/backups", "/admin/settings", "/admin/stats", "/admin/mix-manager", "/admin/radio", "/admin/staff"];
-const WIDTHS = [1440, 390];
-/** Text below this contrast is as good as invisible. The usual guideline is 4.5. */
-const UNREADABLE = 2;
+const WIDTHS = [1440, 768, 390, 320];
+/** The standard scanner, for what the measurements below do not look at. */
+const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+const AXE_RULES = ["color-contrast", "meta-viewport", "button-name", "link-name", "label", "select-name",
+  "aria-input-field-name", "aria-toggle-field-name", "image-alt"];
+/** chromium by default. BROWSER=firefox or BROWSER=webkit runs the same checks in the others. */
+const BROWSER = process.env.BROWSER || "chromium";
 
 /** Runs in the page: every piece of visible text on a flat background, with its contrast. */
 function measureText() {
@@ -68,7 +74,10 @@ function measureText() {
     const colour = rgba(getComputedStyle(element).color);
     const shown = over([colour[0], colour[1], colour[2], colour[3] * opacity], background);
     const [a, b] = [light(shown.slice(0, 3)), light(background.slice(0, 3))].sort((x, y) => y - x);
-    results.push({ text: text.slice(0, 50), ratio: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100 });
+    const size = parseFloat(getComputedStyle(element).fontSize), weight = Number(getComputedStyle(element).fontWeight);
+    const needs = size >= 24 || (size >= 18.66 && weight >= 700) ? 3 : 4.5; // WCAG AA, large text may be lighter
+    const hex = c => "#" + c.slice(0, 3).map(v => Math.round(v).toString(16).padStart(2, "0")).join("");
+    results.push({ text: text.slice(0, 50), ratio: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100, needs, pair: `${size}px ${hex(shown)} on ${hex(background)}`, cls: String(element.className).slice(0, 160) });
   }
   return results;
 }
@@ -79,27 +88,48 @@ function bottomBars() {
     const style = getComputedStyle(el), box = el.getBoundingClientRect();
     return style.position === "fixed" && style.visibility !== "hidden" && style.display !== "none"
       && box.height > 30 && box.width > innerWidth * 0.5 && box.height < innerHeight * 0.6
-      && Math.abs(box.bottom - innerHeight) < 3;
+      && Math.abs(box.bottom - innerHeight) < 3
+      && el.textContent.trim() !== ""; // the empty notification area is not a bar
   });
-  return found.filter(el => !found.some(other => other !== el && other.contains(el))).length;
+  const outer = found.filter(el => !found.some(other => other !== el && other.contains(el)));
+  return outer.length > 1 ? outer.map(el => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 90)} "${el.textContent.trim().slice(0, 40)}"`) : outer;
 }
 
 const shots = process.env.SCREENSHOTS;
-const problems = [], faint = [];
+const problems = [];
 
 async function visit(page, url, address, width) {
-  await page.goto(url + address);
+  // Outside fonts and images must not hang the run. Firefox under test now and then stalls on a
+  // navigation while the server is healthy, so one more try, and say that it happened.
+  const open = () => page.goto(url + address, { waitUntil: "domcontentloaded", timeout: 15_000 });
+  await open().catch(error => {
+    console.log(`retrying ${address} at ${width}px: ${error.message.split("\n")[0]}`);
+    return open();
+  });
   await page.waitForLoadState("networkidle").catch(() => {});
   await page.waitForTimeout(600);
   const at = `${address} at ${width}px`;
-  for (const { text, ratio } of await page.evaluate(measureText)) {
-    if (ratio < UNREADABLE) problems.push(`${at}: unreadable text (${ratio}:1) "${text}"`);
-    else if (ratio < 4.5) faint.push(`${at}: ${ratio}:1 "${text}"`);
+  for (const { text, ratio, needs, pair, cls } of await page.evaluate(measureText)) {
+    if (ratio < needs) problems.push(`${at}: text too faint (${ratio}:1, needs ${needs}:1, ${pair}) "${text}"${process.env.DETAIL ? ` .${cls}` : ""}`);
+  }
+  await page.addScriptTag({ path: AXE });
+  const scanned = await page.evaluate(rules => window.axe.run(document, { runOnly: { type: "rule", values: rules } }), AXE_RULES);
+  for (const { id, nodes } of scanned.violations) {
+    for (const node of nodes.slice(0, 3)) {
+      const ratio = node.any[0]?.data?.contrastRatio;
+      problems.push(`${at}: ${id}${ratio ? ` ${ratio}:1 ${node.any[0].data.fgColor} on ${node.any[0].data.bgColor}` : ""} ${node.html.slice(0, 120)}`);
+    }
   }
   const bars = await page.evaluate(bottomBars);
-  if (bars > 1) problems.push(`${at}: ${bars} bars stacked at the bottom`);
+  if (bars.length > 1) problems.push(`${at}: ${bars.length} bars stacked at the bottom`);
+  if (bars.length > 1 && process.env.DETAIL) console.log(at, bars);
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (wide > 1) problems.push(`${at}: the page scrolls sideways by ${wide}px`);
+  if (wide > 1 && process.env.DETAIL) console.log(at, await page.evaluate(() => Array.from(document.querySelectorAll("body *"))
+    .filter(el => { if (el.getBoundingClientRect().right <= document.documentElement.clientWidth + 1) return false;
+      for (let at = el.parentElement; at && at !== document.body; at = at.parentElement) if (getComputedStyle(at).overflowX !== "visible") return false; return true; })
+    .filter((el, _, all) => !all.some(other => other !== el && el.contains(other))).slice(0, 4)
+    .map(el => `${el.tagName.toLowerCase()} "${String(el.className).slice(0, 70)}" [${el.textContent.trim().slice(0, 30)}] parent "${String(el.parentElement.className).slice(0, 70)}"`)));
   if (address.startsWith("/admin") && await page.getByRole("button", { name: "Dismiss announcement" }).count()) {
     problems.push(`${at}: the public announcement ticker is showing`);
   }
@@ -118,17 +148,87 @@ function tone(seconds = 30) {
   return Buffer.concat([header, data]);
 }
 
-/** Start an episode, leave its page, and it should still be playing in the one player. */
-async function checkPlayback(page, url) {
+/** What the audio element is really doing, whatever the buttons say. */
+const audioState = page => page.evaluate(() => {
+  const all = document.querySelectorAll("audio"), a = all[0];
+  return {
+    elements: all.length, same: a === window.__audio, src: a.currentSrc, time: a.currentTime,
+    paused: a.paused, ready: a.readyState, error: a.error && `${a.error.code} ${a.error.message}`,
+    events: window.__events,
+  };
+});
+
+/** Wait for the position to move on a full second, so a slow machine is not mistaken for a stopped one. */
+const advances = (page, from) => page.waitForFunction(
+  from => document.querySelector("audio").currentTime > from + 1, from, { timeout: 15_000 },
+).then(() => true, () => false);
+
+/** A recording that will not load says so, and pressing play again tries again. */
+async function checkRecovery(page, url, width) {
+  const problem = what => problems.push(`failed recording at ${width}px: ${what}`);
+  await page.route("**/*.wav", route => route.fulfill({ status: 503, body: "" }));
   await page.goto(url + "/episode/1");
   await page.getByTestId("button-play-pause-controls").click();
-  const playing = () => page.getByRole("button", { name: "Pause this episode" }).first().waitFor({ timeout: 8000 });
-  if (!await playing().then(() => true, () => false)) return problems.push("/episode/1: pressing play did not start the episode");
+  const message = page.getByText("This could not be played");
+  if (!await message.waitFor({ timeout: 8000 }).then(() => true, () => false)) problem("nothing says it failed");
+  const button = page.getByTestId("button-sticky-play-pause");
+  if (await button.getAttribute("title") !== "Play") problem(`the player claims to be playing`);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await button.click();
+  if (!await advances(page, 0)) return problem(`pressing play again did not recover. Audio: ${JSON.stringify(await audioState(page).catch(() => null))}`);
+  if (await message.count()) problem("the message stays after the recording plays");
+  await button.click();
+}
+
+/**
+ * Start an episode and leave its page. The same recording must carry on from where it was, in the
+ * same audio element, without loading again, and the player must say what the audio is doing.
+ */
+async function checkPlayback(page, url, width) {
+  const fail = async what => problems.push(`playback at ${width}px: ${what}. Audio: ${JSON.stringify(await audioState(page))}`);
+  await page.goto(url + "/episode/1");
+  await page.getByTestId("button-play-pause-controls").waitFor();
+  await page.evaluate(() => {
+    window.__audio = document.querySelector("audio");
+    window.__events = [];
+    for (const name of ["loadstart", "emptied", "playing", "waiting", "stalled", "pause", "ended", "error"]) {
+      window.__audio.addEventListener(name, () => window.__events.push(`${name}@${window.__audio.currentTime.toFixed(1)}`));
+    }
+  });
+  await page.getByTestId("button-play-pause-controls").click();
+  if (!await advances(page, 0)) return fail("pressing play did not move the recording forward");
+
+  const before = await audioState(page);
+  const seen = before.events.length;
   await page.getByTestId("link-back-home").click();
-  await page.waitForTimeout(1500);
-  const player = page.getByTestId("button-sticky-play-pause");
-  if (await player.getAttribute("title") !== "Pause") problems.push("leaving the episode page stopped playback");
-  if (!await page.getByTestId("sticky-radio-player").getByText("Last bus home").count()) problems.push("the player does not name the episode that is playing");
+  await page.waitForURL(url + "/");
+  // The episode page's own button goes away with the page; the bottom player is what is left
+  const player = page.getByTestId("sticky-radio-player"), button = page.getByTestId("button-sticky-play-pause");
+  await button.waitFor();
+  if (await page.evaluate(() => !window.__audio)) return problems.push(`playback at ${width}px: leaving the episode reloaded the page`);
+
+  const after = await audioState(page);
+  if (after.elements !== 1 || !after.same) await fail("the audio element was replaced or doubled");
+  if (after.src !== before.src) await fail("the recording changed");
+  if (after.time < before.time) await fail(`the position went back from ${before.time}`);
+  if (!await advances(page, after.time)) return fail("the recording stopped moving after leaving the episode");
+  const since = (await audioState(page)).events.slice(seen).filter(e => /^(loadstart|emptied|pause|ended|error)@/.test(e));
+  if (since.length) await fail(`leaving the episode caused ${since.join(", ")}`);
+  if (!await player.getByText("Last bus home").count()) await fail("the player does not name the episode");
+
+  // The button must follow the audio, both ways
+  const shows = title => page.waitForFunction(
+    title => document.querySelector('[data-testid="button-sticky-play-pause"]')?.title === title, title, { timeout: 5_000 },
+  ).then(() => true, () => false);
+  if (!await shows("Pause")) return fail("the player offers Play while the recording is playing");
+  await button.click();
+  if (!await shows("Play")) await fail("the player did not change after pressing pause");
+  const paused = await audioState(page);
+  if (!paused.paused) return fail("pressing pause did not pause the audio");
+  await button.click();
+  if (!await advances(page, paused.time)) return fail("playing again did not continue the recording");
+  if ((await audioState(page)).src !== before.src) await fail("playing again changed the recording");
+  if (!await shows("Pause")) await fail("the player offers Play after playing again");
 }
 
 /** What each screen says when the server has nothing, or fails. */
@@ -140,12 +240,22 @@ async function checkStates(page, url) {
       .catch(() => problems.push(`${address}: expected to read "${text}"`));
     await page.unrouteAll();
   };
+  // No station is connected here, so nothing may claim to be on air
+  await expect("/", "Not broadcasting right now");
+  if (await page.getByText(/^(on air|live)$/i).and(page.locator("div, span")).count()) problems.push("/: claims to be on air with no station");
   await answer("**/api/editorial/projects", 500, { error: "boom" });
   await expect("/admin/editorial/projects", "Projects could not be loaded");
   await answer("**/api/nowplaying-enhanced", 500, { error: "boom" });
   await expect("/radio", "OFF AIR");
   await answer("**/api/nowplaying-enhanced", 200, { track: { title: "A song", artist: "An artist" } });
   await expect("/radio", "ON AIR");
+  await expect("/admin/community", "not saying there are no members");
+  await expect("/admin/hero-banners", "no public page shows them yet");
+  await expect("/about/newsletter", "nothing is collected here");
+  await answer("**/api/latest**", 500, { error: "boom" });
+  await expect("/latest", "could not be loaded");
+  await answer("**/api/published-content", 500, { error: "boom" });
+  await expect("/editorial", "Stories could not be loaded");
   const list = "**/api/episodes";
   await answer(list, 200, []);
   await expect("/episodes", "No episodes yet");
@@ -161,7 +271,7 @@ async function checkStates(page, url) {
 }
 
 if (shots) await mkdir(shots, { recursive: true });
-const browser = await chromium.launch();
+const browser = await playwright[BROWSER].launch();
 try {
   const release = await finish("npm", ["run", "release"]);
   assert.equal(release.code, 0, release.output);
@@ -170,6 +280,9 @@ try {
       values ($1, 'A host', 'A series', 'An invented episode.', now(), 3600, $2, 'Soul', '{soul,oldies}', $3)`,
       [title, `/uploads/none-${i}.wav`, JSON.stringify([{ artist: "An artist", title: "A song", timestamp: 0 }])]);
   }
+  // A broadcast still to come, so the home page draws its dates
+  await database.query(`insert into schedule (title, host_name, scheduled_at, duration) values
+    ('Night bus', 'A host', now() + interval '2 days', 60)`);
   await database.query(`insert into editorial_projects (title, type, status, description) values
     ('A draft essay', 'essay', 'in-review', 'An invented draft.')`);
 
@@ -183,9 +296,12 @@ try {
       for (const address of PUBLIC) await visit(page, url, address, width);
       const login = await context.request.post(`${url}/api/admin/login`, { data: { username: "smoke-admin", password } });
       assert.equal(login.status(), 200);
+      // The app marks this cookie Secure, which WebKit will not send to a plain local address
+      await context.addCookies((await context.cookies()).map(cookie => ({ ...cookie, secure: false, sameSite: "Lax" })));
       for (const address of STAFF) await visit(page, url, address, width);
       if (width > 1000) await checkStates(page, url);
-      await checkPlayback(page, url);
+      await checkRecovery(page, url, width);
+      await checkPlayback(page, url, width);
       await context.close();
     }
   });
@@ -194,9 +310,8 @@ try {
   await cleanUp();
 }
 
-if (process.env.FAINT) console.log(`\nFaint but readable (${faint.length}):\n  ${faint.join("\n  ")}`);
 if (problems.length) {
   console.error(`\n${problems.length} problem(s):\n  ${problems.join("\n  ")}`);
   process.exit(1);
 }
-console.log(`Screen checks passed: ${(PUBLIC.length + STAFF.length) * WIDTHS.length} screens. ${faint.length} faint text(s), not failing.`);
+console.log(`Screen checks passed: ${(PUBLIC.length + STAFF.length) * WIDTHS.length} screens in ${BROWSER}.`);

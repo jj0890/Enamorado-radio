@@ -140,7 +140,7 @@ export default function StaffAdmin() {
               const self = a.id === me?.id;
               return (
                 <tr key={a.id} className="border-b last:border-0" data-testid={`staff-${a.username}`}>
-                  <td className="p-3"><span className="font-medium">{a.displayName}</span><br /><span className="text-gray-400 font-mono text-xs">{a.username}{self && " · you"}</span></td>
+                  <td className="p-3"><span className="font-medium">{a.displayName}</span><br /><span className="text-gray-600 font-mono text-xs">{a.username}{self && " · you"}</span></td>
                   <td className="p-3 text-gray-500">{a.email || "—"}</td>
                   <td className="p-3">
                     <select className={select} aria-label={`Role for ${a.username}`} value={a.role} disabled={self}
@@ -191,7 +191,7 @@ export default function StaffAdmin() {
               <li key={p.id} className="p-3 flex flex-wrap items-center gap-3 text-sm" data-testid={`resident-${p.username}`}>
                 <span className="flex-1 min-w-40">
                   <span className="font-medium">{p.displayName}</span>
-                  <span className="block text-xs text-gray-400">{[p.showTitle, !p.isActive && "switched off"].filter(Boolean).join(" · ")}</span>
+                  <span className="block text-xs text-gray-600">{[p.showTitle, !p.isActive && "switched off"].filter(Boolean).join(" · ")}</span>
                 </span>
                 {p.account ? (
                   <>

@@ -10,6 +10,7 @@
   /* ─── ACCENT: BLUE ───────────────────────────────────────────── */
   --blue:        hsl(218, 75%, 60%);   /* #4E86E8 — homepage / broadcast  */
   --blue-dark:   hsl(218, 75%, 48%);   /* #2B6CD8 — hover/pressed         */
+  --blue-text:   hsl(218, 75%, 46%);   /* blue words on paper, 4.5:1      */
   --blue-subtle: hsl(218, 65%, 94%);   /* light mode hover bg              */
   --blue-bg:     hsl(218, 60%, 9%);    /* dark surface bg                  */
 
@@ -24,8 +25,8 @@
   /* Warm near-black with the faintest olive tint */
   --ink:          hsl(75, 8%, 10%);    /* #191E15 */
   --ink-soft:     hsl(75, 6%, 22%);    /* #363D32 */
-  --ink-muted:    hsl(72, 5%, 40%);    /* #676E62 */
-  --ink-faint:    hsl(70, 4%, 58%);    /* #979D93 */
+  --ink-muted:    hsl(72, 5%, 38%);    /* 4.5:1 or better on every paper shade */
+  --ink-faint:    hsl(70, 4%, 42%);    /* 4.5:1 on paper */
 
   /* Warm near-white parchment */
   --paper:        hsl(50, 14%, 96%);   /* #F6F4EF */
@@ -167,6 +168,7 @@
 
 /* ─── DARK MODE ──────────────────────────────────────────────────── */
 .dark {
+  --blue-text:    var(--blue);
   --background:   hsl(78, 10%, 8%);   /* #131A0F — deep olive-black  */
   --foreground:   hsl(50, 14%, 93%);  /* #EEECe5 — warm cream        */
 

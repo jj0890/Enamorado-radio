@@ -146,27 +146,6 @@ export default function SSENSEFeedPage() {
                 <li><a href="/discover/archives" className="hover:text-black">Archives</a></li>
               </ul>
             </div>
-
-            {/* Column 3: Newsletter */}
-            <div>
-              <h4 className="font-serif text-lg mb-4">Newsletter</h4>
-              <p className="font-sans text-sm text-gray-600 mb-4">
-                Get updates on new content and features.
-              </p>
-              <form className="flex">
-                <input
-                  type="email"
-                  placeholder="Your email"
-                  className="flex-1 px-4 py-2 border border-gray-300 font-sans text-sm focus:outline-none focus:border-black"
-                />
-                <button
-                  type="submit"
-                  className="bg-black text-white px-6 py-2 font-sans text-sm hover:bg-gray-800 transition-colors"
-                >
-                  Subscribe
-                </button>
-              </form>
-            </div>
           </div>
 
           {/* Copyright */}

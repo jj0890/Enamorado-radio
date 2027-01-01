@@ -6,12 +6,19 @@ interface Contribution { id: number; userId: number; type: string; title: string
 
 export default function AdminCommunity() {
   const [tab, setTab] = useState<'users' | 'contributions' | 'avatars'>('users');
+  const [unreadable, setUnreadable] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
   const [contribs, setContribs] = useState<Contribution[]>([]);
 
   useEffect(() => {
-    fetch('/api/user/admin/users', { credentials: 'include' }).then(r => r.json()).then(d => setUsers(d.users ?? []));
-    fetch('/api/user/admin/contributions', { credentials: 'include' }).then(r => r.json()).then(d => setContribs(d.contributions ?? []));
+    fetch('/api/user/admin/users', { credentials: 'include' })
+      .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+      .then(d => setUsers(d.users ?? []))
+      .catch(() => setUnreadable(true));
+    fetch('/api/user/admin/contributions', { credentials: 'include' })
+      .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+      .then(d => setContribs(d.contributions ?? []))
+      .catch(() => setUnreadable(true));
   }, []);
 
   async function setRole(id: number, role: string) {
@@ -34,6 +41,18 @@ export default function AdminCommunity() {
   }
 
   const pending = contribs.filter(c => c.status === 'pending');
+
+  if (unreadable) {
+    return (
+      <div className="p-8 max-w-2xl mx-auto" role="alert">
+        <h1 className="font-display font-black uppercase text-2xl text-gray-900 dark:text-white mb-3">Community</h1>
+        <p className="text-gray-700 dark:text-gray-300">
+          Member accounts cannot be read from a staff sign-in yet. This screen is not saying there are no members.
+        </p>
+        <a href="/admin" className="inline-block mt-4 underline text-gray-900 dark:text-white">Back to the dashboard</a>
+      </div>
+    );
+  }
 
   return (
     <div className="p-8 max-w-5xl mx-auto">

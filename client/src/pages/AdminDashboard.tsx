@@ -91,12 +91,12 @@ export default function AdminDashboard({ onLogout, currentUser = "admin" }: Admi
 
   // Build real activity from recent submissions
   const { data: recentMixes = [] } = useQuery<any[]>({
-    queryKey: ['/api/mix-submissions'],
+    queryKey: ['/api/admin/mixes'],
     select: (data) => data.slice(0, 5),
     refetchInterval: 60000,
   });
   const { data: recentApplications = [] } = useQuery<any[]>({
-    queryKey: ['/api/admin/applications'],
+    queryKey: ['/api/resident-applications'],
     select: (data) => data.slice(0, 3),
     refetchInterval: 60000,
   });
@@ -106,9 +106,9 @@ export default function AdminDashboard({ onLogout, currentUser = "admin" }: Admi
       id: m.id,
       type: m.status === 'featured' ? 'mix_featured' : 'mix_approved',
       description: m.status === 'featured' ? 'featured mix' : 'submitted mix',
-      actor: m.reviewedBy || m.name || 'community',
+      actor: m.reviewedBy || m.artist || 'community',
       targetName: m.title,
-      createdAt: m.reviewedAt || m.submittedAt || m.createdAt || new Date().toISOString(),
+      createdAt: m.reviewedAt || m.date || m.createdAt,
     })),
     ...recentApplications.map((a: any): ActivityItem => ({
       id: a.id + 10000,
@@ -149,9 +149,9 @@ export default function AdminDashboard({ onLogout, currentUser = "admin" }: Admi
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-gray-500 font-medium">Pending Reviews</p>
+                  <p className="text-sm text-gray-600 font-medium">Pending Reviews</p>
                   <p className="text-3xl font-bold text-gray-900 mt-1">{stats.pendingMixReviews}</p>
-                  <p className="text-xs text-gray-400 mt-1">Awaiting approval</p>
+                  <p className="text-xs text-gray-600 mt-1">Awaiting approval</p>
                 </div>
                 <div className="w-12 h-12 bg-orange-100 rounded-xl flex items-center justify-center">
                   <Clock className="w-6 h-6 text-orange-600" />
@@ -164,9 +164,9 @@ export default function AdminDashboard({ onLogout, currentUser = "admin" }: Admi
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-gray-500 font-medium">Approved Mixes</p>
+                  <p className="text-sm text-gray-600 font-medium">Approved Mixes</p>
                   <p className="text-3xl font-bold text-gray-900 mt-1">{stats.approvedMixes}</p>
-                  <p className="text-xs text-gray-400 mt-1">Total published</p>
+                  <p className="text-xs text-gray-600 mt-1">Total published</p>
                 </div>
                 <div className="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center">
                   <CheckCircle2 className="w-6 h-6 text-green-600" />
@@ -179,9 +179,9 @@ export default function AdminDashboard({ onLogout, currentUser = "admin" }: Admi
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-gray-500 font-medium">Featured</p>
+                  <p className="text-sm text-gray-600 font-medium">Featured</p>
                   <p className="text-3xl font-bold text-gray-900 mt-1">{stats.featuredMixes}</p>
-                  <p className="text-xs text-gray-400 mt-1">Highlighted content</p>
+                  <p className="text-xs text-gray-600 mt-1">Highlighted content</p>
                 </div>
                 <div className="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center">
                   <Star className="w-6 h-6 text-purple-600" />
@@ -194,9 +194,9 @@ export default function AdminDashboard({ onLogout, currentUser = "admin" }: Admi
             <CardContent className="p-5">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-gray-500 font-medium">DJ Applications</p>
+                  <p className="text-sm text-gray-600 font-medium">DJ Applications</p>
                   <p className="text-3xl font-bold text-gray-900 mt-1">{stats.pendingApplications || 0}</p>
-                  <p className="text-xs text-gray-400 mt-1">New applicants</p>
+                  <p className="text-xs text-gray-600 mt-1">New applicants</p>
                 </div>
                 <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center">
                   <Users className="w-6 h-6 text-blue-600" />
@@ -284,11 +284,11 @@ export default function AdminDashboard({ onLogout, currentUser = "admin" }: Admi
               <CardContent>
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
-                    <span className="text-sm text-gray-500">Total Episodes</span>
+                    <span className="text-sm text-gray-600">Total Episodes</span>
                     <span className="font-semibold">{stats?.totalEpisodes || 0}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-sm text-gray-500">Published</span>
+                    <span className="text-sm text-gray-600">Published</span>
                     <span className="font-semibold text-green-600">{stats?.publishedEpisodes || 0}</span>
                   </div>
                   <div className="pt-2 border-t">
@@ -312,11 +312,11 @@ export default function AdminDashboard({ onLogout, currentUser = "admin" }: Admi
               <CardContent>
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
-                    <span className="text-sm text-gray-500">Active Residents</span>
+                    <span className="text-sm text-gray-600">Active Residents</span>
                     <span className="font-semibold">{stats?.activeResidents || 0}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-sm text-gray-500">Pending Applications</span>
+                    <span className="text-sm text-gray-600">Pending Applications</span>
                     <span className="font-semibold text-orange-600">{stats?.pendingApplications || 0}</span>
                   </div>
                   <div className="pt-2 border-t">

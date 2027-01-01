@@ -148,7 +148,7 @@ export default function LatestPage() {
   const [filter, setFilter] = useState<'all' | 'episodes' | 'mixes' | 'playlists'>('all');
 
   // Fetch latest content
-  const { data: latestContent = [], isLoading } = useQuery<any[]>({
+  const { data: latestContent = [], isLoading, isError } = useQuery<any[]>({
     queryKey: ["/api/latest", { limit: 24 }],
     refetchInterval: 30000,
   });
@@ -263,7 +263,11 @@ export default function LatestPage() {
         </div>
 
         {/* Content Grid */}
-        {filteredContent.length > 0 ? (
+        {isError && filteredContent.length === 0 ? (
+          <p role="alert" className="py-16 text-center font-mono text-gray-700">
+            The latest posts could not be loaded. Check your connection and reload the page.
+          </p>
+        ) : filteredContent.length > 0 ? (
           <>
             {/* Featured Hero - Show first featured item prominently */}
             {filteredContent[0]?.isFeatured && (
@@ -295,15 +299,6 @@ export default function LatestPage() {
                 Submit Your Mix
               </Button>
             </Link>
-          </div>
-        )}
-
-        {/* Load More (Future Enhancement) */}
-        {filteredContent.length >= 20 && (
-          <div className="text-center mt-12">
-            <Button variant="outline" className="border-navy text-navy hover:bg-navy hover:text-white font-mono">
-              Load More Content
-            </Button>
           </div>
         )}
       </main>

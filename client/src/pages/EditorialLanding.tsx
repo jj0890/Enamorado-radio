@@ -335,20 +335,22 @@ export default function EditorialLanding() {
   const [, params] = useRoute("/editorial/:category?");
   const activeCategory = (params?.category as EditorialCategory) || "all";
 
-  const { data: published = [], isLoading: loadingPublished } = useQuery<EditorialItem[]>({
+  const { data: published = [], isLoading: loadingPublished, isError: publishedFailed } = useQuery<EditorialItem[]>({
     queryKey: ["/api/published-content"],
     queryFn: async () => {
       const r = await fetch("/api/published-content");
-      return r.ok ? r.json() : [];
+      if (!r.ok) throw new Error("load failed");
+      return r.json();
     },
     refetchOnWindowFocus: false,
   });
 
-  const { data: promoted = [], isLoading: loadingPromoted } = useQuery<EditorialItem[]>({
+  const { data: promoted = [], isLoading: loadingPromoted, isError: promotedFailed } = useQuery<EditorialItem[]>({
     queryKey: ["/api/editorial-promoted"],
     queryFn: async () => {
       const r = await fetch("/api/editorial-promoted");
-      return r.ok ? r.json() : [];
+      if (!r.ok) throw new Error("load failed");
+      return r.json();
     },
     refetchOnWindowFocus: false,
   });
@@ -357,7 +359,8 @@ export default function EditorialLanding() {
     queryKey: ["/api/magazine/issues"],
     queryFn: async () => {
       const r = await fetch("/api/magazine/issues");
-      return r.ok ? r.json() : [];
+      if (!r.ok) throw new Error("load failed");
+      return r.json();
     },
     refetchOnWindowFocus: false,
   });
@@ -435,6 +438,10 @@ export default function EditorialLanding() {
                 </div>
               ))}
             </div>
+          ) : isEmpty && (publishedFailed || promotedFailed) ? (
+            <p role="alert" className="py-32 text-center font-serif text-foreground">
+              Stories could not be loaded. Check your connection and reload the page.
+            </p>
           ) : isEmpty ? (
             <div className="py-32 text-center">
               <h2
@@ -505,7 +512,7 @@ export default function EditorialLanding() {
               </span>
             </Link>
             <Link href="/about/editorial">
-              <span className="inline-flex items-center gap-1 font-mono text-xs uppercase tracking-[0.18em] opacity-40 hover:opacity-80 transition-opacity cursor-pointer">
+              <span className="inline-flex items-center gap-1 font-mono text-xs uppercase tracking-[0.18em] opacity-60 hover:opacity-90 transition-opacity cursor-pointer">
                 About Our Editorial <ArrowRight className="w-3 h-3" />
               </span>
             </Link>

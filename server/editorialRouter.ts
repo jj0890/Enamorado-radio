@@ -604,7 +604,7 @@ export function registerEditorialRoutes(app: Express) {
   // =============================
 
   // GET /api/editorial/content-mapping - Get current mapping
-  app.get("/api/editorial/content-mapping", async (req: Request, res: Response) => {
+  app.get("/api/editorial/content-mapping", requireRole("editor"), async (req: Request, res: Response) => {
     try {
       const mappings = await db
         .select()

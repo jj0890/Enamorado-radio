@@ -59,6 +59,7 @@ import { isProducer, requireProducer } from "./radio/access";
 import { registerRadioDesk, submissionView } from "./radio/routes";
 import { sendToStation, TransferBusy } from "./radio/transfer";
 import { currentAccount } from "./adminAuth";
+import { publicView, isAccepted, isPublished, isEditor } from "./publicView";
 import { notify } from "./notifications/inbox";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
@@ -1302,7 +1303,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Combine and sort by date
       const latest = [
-        ...episodes.map(e => ({ ...e, type: 'episode' as const })),
+        ...episodes.filter(isPublished).map(e => ({ ...e, type: 'episode' as const })),
         ...mixes.map(m => ({ ...m, type: 'mix' as const })),
         ...playlists.map(p => ({ 
           ...p, 
@@ -1314,7 +1315,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const dateA = 'airDate' in a && a.airDate ? new Date(a.airDate) : ('submittedAt' in a && a.submittedAt ? new Date(a.submittedAt) : new Date());
         const dateB = 'airDate' in b && b.airDate ? new Date(b.airDate) : ('submittedAt' in b && b.submittedAt ? new Date(b.submittedAt) : new Date());
         return dateB.getTime() - dateA.getTime();
-      }).slice(0, limit);
+      }).slice(0, limit).map(publicView);
 
       console.log(`[Latest API] Returning ${latest.length} items (${episodes.length} episodes, ${mixes.length} mixes, ${playlists.length} playlists)`);
       res.json(latest);
@@ -1382,7 +1383,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         type: type as string,
         limit: limit ? parseInt(limit as string) : undefined
       });
-      res.json(guides);
+      res.json(await isEditor(req) ? guides : guides.filter(isPublished));
     } catch (error) {
       console.error('Error fetching guides:', error);
       res.status(500).json({ error: 'Failed to fetch guides' });
@@ -1392,7 +1393,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/guides/:slug", async (req, res) => {
     try {
       const guide = await storage.getGuideBySlug(req.params.slug);
-      if (!guide) {
+      if (!guide || (!isPublished(guide) && !(await isEditor(req)))) {
         return res.status(404).json({ error: 'Guide not found' });
       }
       res.json(guide);
@@ -1551,7 +1552,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         'Pragma': 'no-cache',
         'Expires': '0'
       });
-      const { status = 'approved', genre, limit, offset } = req.query;
+      const { genre, limit, offset } = req.query;
+      const staff = await isEditor(req);
+      // Only staff may list what is still waiting for review, or was turned down
+      let status = (req.query.status as string) || 'approved';
+      if (!staff && status !== 'featured') status = 'approved';
 
       // Fetch mixes with timestamp-based filtering
       let mixes = await storage.getMixSubmissions({
@@ -1593,7 +1598,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Serialize with consistent format
-      const serializedMixes = mixes.map(serializeMix);
+      const serializedMixes = mixes.map(serializeMix).map(mix => staff ? mix : publicView(mix));
 
       console.log(`GET /api/mixes - Found ${serializedMixes.length} mixes with status: ${status}, genre: ${genre || 'undefined'}`);
       res.json(serializedMixes);
@@ -1783,7 +1788,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         mixes = mixes.slice(0, parseInt(limit as string));
       }
 
-      const serializedMixes = mixes.map(serializeMix);
+      const serializedMixes = mixes.map(serializeMix).map(publicView);
 
       console.log(`GET /api/mixes/featured - Found ${serializedMixes.length} featured mixes`);
       res.json(serializedMixes);
@@ -1815,7 +1820,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Limit results
       mixes = mixes.slice(0, parseInt(limit as string));
 
-      const serializedMixes = mixes.map(serializeMix);
+      const serializedMixes = mixes.map(serializeMix).map(publicView);
 
       console.log(`GET /api/home/fresh - Found ${serializedMixes.length} fresh mixes`);
       res.json(serializedMixes);
@@ -1830,7 +1835,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // =================
 
   // Get all submissions for admin moderation
-  app.get("/api/submissions", async (req, res) => {
+  app.get("/api/submissions", requireRole('editor'), async (req, res) => {
     try {
       const { status, featured } = req.query;
       const submissions = await storage.getMixSubmissions({
@@ -2311,7 +2316,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         status: 'featured', 
         limit: 5 
       });
-      res.json(featuredMixes);
+      res.json(featuredMixes.map(publicView));
     } catch (error) {
       console.error('Error fetching featured submissions:', error);
       res.json([]);
@@ -2362,9 +2367,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const allTags = new Set<string>();
 
-      episodes.forEach(e => e.tags?.forEach(tag => allTags.add(tag)));
-      guides.forEach(g => g.tags?.forEach(tag => allTags.add(tag)));
-      mixes.forEach(m => m.genre && allTags.add(m.genre));
+      episodes.filter(isPublished).forEach(e => e.tags?.forEach(tag => allTags.add(tag)));
+      guides.filter(isPublished).forEach(g => g.tags?.forEach(tag => allTags.add(tag)));
+      mixes.filter(isAccepted).forEach(m => m.genre && allTags.add(m.genre));
 
       res.json(Array.from(allTags).sort());
     } catch (error) {
@@ -2376,7 +2381,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get genres with content counts for discovery
   app.get('/api/genres', async (req, res) => {
     try {
-      const episodes = await storage.getEpisodes();
+      const episodes = (await storage.getEpisodes()).filter(isPublished);
       const mixes = await storage.getMixSubmissions({ status: 'approved' }); // Only approved content
       const featuredMixes = await storage.getMixSubmissions({ status: 'featured' });
       const allMixes = [...mixes, ...featuredMixes];
@@ -3391,7 +3396,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Try mixes (by ID or slug)
       const allMixes = await storage.getMixSubmissions({});
-      const mix = allMixes.find((m: any) => 
+      const mix = allMixes.filter(isAccepted).find((m: any) => 
         (isNumeric && m.id === numericId) || 
         (m.slug && m.slug === itemId)
       );
@@ -3417,7 +3422,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Try episodes (by ID or slug)
       const episodes = await storage.getEpisodes();
-      const episode = episodes.find((e: any) => 
+      const episode = episodes.filter(isPublished).find((e: any) => 
         (isNumeric && e.id === numericId) || 
         (e.slug && e.slug === itemId)
       );
@@ -3455,7 +3460,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
           title: playlist.title,
           curatorName: playlist.curatorName,
           handle: playlist.handle || null,
-          curatorEmail: playlist.curatorEmail || null,
           artworkUrl: playlist.artworkUrl || null,
           description: playlist.description || null,
           url: playlist.playlistUrl,
@@ -3592,7 +3596,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         limit: limit ? parseInt(limit as string) : undefined,
       });
       
-      res.json(playlists);
+      res.json(playlists.map(publicView));
     } catch (error) {
       console.error('[Playlist API] Error:', error);
       res.status(500).json({ error: 'Failed to fetch playlists' });
@@ -4637,7 +4641,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/api/contributors', async (req, res) => {
     try {
       const allContributors = await storage.getContributors();
-      res.json(allContributors);
+      res.json(allContributors.map(publicView));
     } catch (error) {
       console.error('Error fetching contributors:', error);
       res.status(500).json({ error: 'Failed to fetch contributors' });
@@ -4660,10 +4664,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const playlists = allPlaylists.filter(p => (p as any).contributorId === contributor.id);
 
       res.json({
-        ...contributor,
+        ...publicView(contributor),
         submissions: {
-          mixes,
-          playlists,
+          mixes: mixes.map(publicView),
+          playlists: playlists.map(publicView),
           total: mixes.length + playlists.length,
         }
       });

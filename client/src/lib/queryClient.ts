@@ -55,9 +55,12 @@ export const queryClient = new QueryClient({
       refetchOnWindowFocus: false,
       staleTime: Infinity,
       retry: false,
+      // Without this, a lost connection pauses the request and the page reads as empty
+      networkMode: "always",
     },
     mutations: {
       retry: false,
+      networkMode: "always", // fail now and say so, instead of sending later without telling anyone
     },
   },
 });

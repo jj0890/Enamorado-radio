@@ -117,6 +117,9 @@ export default function HeroBannersAdmin() {
       </nav>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <p role="note" className="mb-6 border border-amber-700 bg-amber-50 text-amber-900 rounded p-4 text-sm">
+          Banners are saved, but no public page shows them yet. Activating one does not change the site.
+        </p>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           {/* Upload Form */}
           <Card data-testid="card-upload">
@@ -167,7 +170,7 @@ export default function HeroBannersAdmin() {
                     data-testid="input-image-url"
                     required
                   />
-                  <p className="text-xs text-gray-500 mt-1 font-mono">
+                  <p className="text-xs text-gray-600 mt-1 font-mono">
                     Recommended: 1920x600px, hosted externally
                   </p>
                 </div>
@@ -183,7 +186,7 @@ export default function HeroBannersAdmin() {
                     data-testid="input-overlay-text"
                     rows={3}
                   />
-                  <p className="text-xs text-gray-500 mt-1 font-mono">
+                  <p className="text-xs text-gray-600 mt-1 font-mono">
                     Use placeholders: {"{artist}"}, {"{title}"}, {"{show}"}
                   </p>
                 </div>
@@ -198,7 +201,7 @@ export default function HeroBannersAdmin() {
                     className="font-mono"
                     data-testid="input-display-order"
                   />
-                  <p className="text-xs text-gray-500 mt-1 font-mono">
+                  <p className="text-xs text-gray-600 mt-1 font-mono">
                     Higher numbers appear first
                   </p>
                 </div>
@@ -241,11 +244,11 @@ export default function HeroBannersAdmin() {
             </CardHeader>
             <CardContent>
               {isLoading && (
-                <p className="text-gray-500 font-mono text-center py-8">Loading banners...</p>
+                <p className="text-gray-600 font-mono text-center py-8">Loading banners...</p>
               )}
               
               {!isLoading && banners.length === 0 && (
-                <p className="text-gray-500 font-mono text-center py-8">
+                <p className="text-gray-600 font-mono text-center py-8">
                   No banners yet. Create your first one!
                 </p>
               )}

@@ -109,7 +109,7 @@ export default function OpenCallsPage() {
         {/* ── Spotlight bridge ── */}
         <div className="mt-16 pt-12 border-t border-neutral-200 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-neutral-400 mb-1">
+            <p className="text-xs font-semibold uppercase tracking-widest text-neutral-600 mb-1">
               Already featured
             </p>
             <p className="text-neutral-700 font-medium">

@@ -248,6 +248,7 @@ export default function DataTable<T extends { id: number | string }>({
               disabled={isLoading}
               className="h-9"
               data-testid="button-refresh"
+              aria-label="Refresh"
             >
               <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             </Button>
@@ -293,7 +294,8 @@ export default function DataTable<T extends { id: number | string }>({
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto">
+      {/* relative: keeps hidden labels in the rows inside this scroll box */}
+      <div className="relative overflow-x-auto">
         <table className="w-full">
           <thead className="bg-gray-50 border-b border-gray-200">
             <tr>
@@ -418,7 +420,8 @@ export default function DataTable<T extends { id: number | string }>({
                               className="h-8 w-8 p-0"
                               data-testid={`row-actions-${id}`}
                             >
-                              <MoreHorizontal className="w-4 h-4" />
+                              <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+                              <span className="sr-only">Actions for this row</span>
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
