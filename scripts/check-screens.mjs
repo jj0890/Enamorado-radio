@@ -148,6 +148,49 @@ function tone(seconds = 30) {
   return Buffer.concat([header, data]);
 }
 
+/** Four minutes of wavering noise at CD rate: long, not music, and nothing like the short tone. */
+function noise(seconds = 240) {
+  const rate = 44100, data = Buffer.alloc(rate * seconds * 2);
+  let seed = 1, low = 0;
+  for (let i = 0; i < rate * seconds; i++) {
+    seed = (seed * 48271) % 2147483647;
+    low += (seed / 2147483647 - 0.5 - low) * 0.08;
+    const syllable = Math.max(0, Math.sin((2 * Math.PI * 3 * i) / rate));
+    data.writeInt16LE(Math.round(low * syllable * 9000), i * 2);
+  }
+  const header = Buffer.from(tone(0));
+  header.writeUInt32LE(36 + data.length, 4); header.writeUInt32LE(rate, 24); header.writeUInt32LE(rate * 2, 28);
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+}
+
+/**
+ * Everything worth knowing when playback goes wrong: what the element reports over three seconds,
+ * and, at the same instant, whether a recording played beside it with no application code moves.
+ */
+const trace = page => page.evaluate(async () => {
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const a = document.querySelector("audio");
+  if (!a) return { noAudioElement: true };
+  const control = new Audio(a.currentSrc), context = new AudioContext();
+  control.volume = 0.05;
+  context.resume().catch(() => {});
+  const controlPlay = await Promise.race([control.play().then(() => "playing", e => e.name), pause(3000).then(() => "no answer")]);
+  const clock = context.currentTime, positions = [], controlPositions = [];
+  for (let i = 0; i < 6; i++) { await pause(500); positions.push(+a.currentTime.toFixed(3)); controlPositions.push(+control.currentTime.toFixed(3)); }
+  const result = {
+    viewport: `${innerWidth}x${innerHeight}`, hidden: document.hidden, src: a.currentSrc, positions, duration: a.duration,
+    paused: a.paused, readyState: a.readyState, networkState: a.networkState, muted: a.muted, volume: a.volume, rate: a.playbackRate,
+    buffered: Array.from({ length: a.buffered.length }, (_, i) => [+a.buffered.start(i).toFixed(2), +a.buffered.end(i).toFixed(2)]),
+    error: a.error && `${a.error.code} ${a.error.message}`, events: window.__events, mounted: window.__mounts,
+    sameElement: a === window.__audio,
+    control: { play: controlPlay, positions: controlPositions },
+    audioClockMoved: +(context.currentTime - clock).toFixed(2), audioContext: context.state,
+  };
+  control.pause(); context.close();
+  return result;
+}).catch(error => ({ traceFailed: error.message }));
+
 /** What the audio element is really doing, whatever the buttons say. */
 const audioState = page => page.evaluate(() => {
   const all = document.querySelectorAll("audio"), a = all[0];
@@ -210,13 +253,24 @@ async function checkRecovery(page, url, width) {
  * Start an episode and leave its page. The same recording must carry on from where it was, in the
  * same audio element, without loading again, and the player must say what the audio is doing.
  */
-async function checkPlayback(page, url, width) {
-  const fail = async what => problems.push(`playback at ${width}px: ${what}. Audio: ${JSON.stringify(await audioState(page))}`);
-  await page.goto(url + "/episode/1");
+async function checkPlayback(page, url, width, episode = 1, title = "Last bus home") {
+  const errors = [], note = message => errors.push(message.slice(0, 200));
+  const onConsole = m => { if (m.type() === "error") note(m.text()); }, onError = e => note(e.message);
+  page.on("console", onConsole); page.on("pageerror", onError);
+  const label = `playback of episode ${episode} at ${width}px`;
+  const fail = async what => problems.push(`${label}: ${what}.\n      ${BROWSER} ${browser.version()} ${JSON.stringify({ ...await trace(page), errors })}`);
+  try { await follow(); } finally { page.off("console", onConsole); page.off("pageerror", onError); }
+
+  async function follow() {
+  await page.goto(url + `/episode/${episode}`);
   await page.getByTestId("button-play-pause-controls").waitFor();
   await page.evaluate(() => {
     window.__audio = document.querySelector("audio");
     window.__events = [];
+    window.__mounts = { added: 0, removed: 0 };
+    const count = (nodes, key) => nodes.forEach(n => { if (n.nodeName === "AUDIO" || n.querySelector?.("audio")) window.__mounts[key]++; });
+    new MutationObserver(records => records.forEach(r => { count(r.addedNodes, "added"); count(r.removedNodes, "removed"); }))
+      .observe(document.documentElement, { childList: true, subtree: true });
     for (const name of ["loadstart", "emptied", "playing", "waiting", "stalled", "pause", "ended", "error"]) {
       window.__audio.addEventListener(name, () => window.__events.push(`${name}@${window.__audio.currentTime.toFixed(1)}`));
     }
@@ -231,7 +285,7 @@ async function checkPlayback(page, url, width) {
   // The episode page's own button goes away with the page; the bottom player is what is left
   const player = page.getByTestId("sticky-radio-player"), button = page.getByTestId("button-sticky-play-pause");
   await button.waitFor();
-  if (await page.evaluate(() => !window.__audio)) return problems.push(`playback at ${width}px: leaving the episode reloaded the page`);
+  if (await page.evaluate(() => !window.__audio)) return problems.push(`${label}: leaving the episode reloaded the page`);
 
   const after = await audioState(page);
   if (after.elements !== 1 || !after.same) await fail("the audio element was replaced or doubled");
@@ -240,7 +294,7 @@ async function checkPlayback(page, url, width) {
   if (!await advances(page, after.time)) return fail("the recording stopped moving after leaving the episode");
   const since = (await audioState(page)).events.slice(seen).filter(e => /^(loadstart|emptied|pause|ended|error)@/.test(e));
   if (since.length) await fail(`leaving the episode caused ${since.join(", ")}`);
-  if (!await player.getByText("Last bus home").count()) await fail("the player does not name the episode");
+  if (!await player.getByText(title).count()) await fail("the player does not name the episode");
 
   // The button must follow the audio, both ways
   const shows = title => page.waitForFunction(
@@ -255,6 +309,8 @@ async function checkPlayback(page, url, width) {
   if (!await advances(page, paused.time)) return fail("playing again did not continue the recording");
   if ((await audioState(page)).src !== before.src) await fail("playing again changed the recording");
   if (!await shows("Pause")) await fail("the player offers Play after playing again");
+  await button.click();
+  }
 }
 
 /** What each screen says when the server has nothing, or fails. */
@@ -314,11 +370,22 @@ try {
 
   await mkdir(path.join(files, "uploads"), { recursive: true });
   await writeFile(path.join(files, "uploads", "none-0.wav"), tone());
+  await writeFile(path.join(files, "uploads", "none-1.wav"), noise());
 
   await withApp(async url => {
-    for (const width of WIDTHS) {
+    // PLAYBACK_ONLY=5 repeats just the playback checks, for chasing an intermittent failure
+    const repeats = Number(process.env.PLAYBACK_ONLY) || 0;
+    for (const width of Array.from({ length: repeats || 1 }, () => WIDTHS).flat()) {
       const context = await browser.newContext({ viewport: { width, height: width > 1000 ? 1000 : 844 }, reducedMotion: "reduce" });
       const page = await context.newPage();
+      if (repeats) {
+        const before = problems.length;
+        await checkPlayback(page, url, width);
+        await checkPlayback(page, url, width, 2, "Vinyl swap special");
+        console.log(`${BROWSER} ${width}px: ${problems.length === before ? "both recordings played" : "FAILED"}`);
+        await context.close();
+        continue;
+      }
       for (const address of PUBLIC) await visit(page, url, address, width);
       const login = await context.request.post(`${url}/api/admin/login`, { data: { username: "smoke-admin", password } });
       assert.equal(login.status(), 200);
@@ -329,6 +396,7 @@ try {
       await checkSubmittedRecording(page, url, width);
       await checkRecovery(page, url, width);
       await checkPlayback(page, url, width);
+      await checkPlayback(page, url, width, 2, "Vinyl swap special");
       await context.close();
     }
   });
