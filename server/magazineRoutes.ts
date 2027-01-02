@@ -40,6 +40,7 @@ import {
 import { toPublicProject } from "./editorial/publicProject";
 import { eq, ne, desc, asc, and, isNull, like, or, sql, inArray } from "drizzle-orm";
 import { uploadsDir } from "./filePaths";
+import { limitPublic } from "./publicLimit";
 
 // ── Upload config (mirrors existing webplayer multer setup) ──────────────────
 const upload = multer({
@@ -558,7 +559,7 @@ export function registerMagazineRoutes(app: Express): void {
   //  COMMUNITY SUBMISSIONS (magazine track)
   // ═══════════════════════════════════════════════════════════
 
-  app.post("/api/magazine/submit", express.json(), async (req, res) => {
+  app.post("/api/magazine/submit", limitPublic("forms"), express.json(), async (req, res) => {
     try {
       const data = insertMagazineSubmissionSchema.parse(req.body);
       const [row] = await db.insert(magazineSubmissions).values(data as any).returning();
@@ -571,7 +572,7 @@ export function registerMagazineRoutes(app: Express): void {
   // Unified community submission endpoint.
   // Accepts all content types: mix (non-air), playlist, track, writing, artwork, article.
   // kind values: "playlist" | "track" | "writing" | "artwork" | "article" | "other"
-  app.post("/api/community-submissions", express.json(), async (req, res) => {
+  app.post("/api/community-submissions", limitPublic("forms"), express.json(), async (req, res) => {
     try {
       const {
         kind,

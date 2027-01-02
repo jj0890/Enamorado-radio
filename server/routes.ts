@@ -64,6 +64,7 @@ import { notify } from "./notifications/inbox";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
 import { admins } from "@shared/schema";
+import { limitPublic } from "./publicLimit";
 import { publicFilesDir, resolveStoredFile, submissionsDir, uploadsDir } from "./filePaths";
 
 /** Where a booked time stands by the clock alone. Whether it played is a separate, human, fact. */
@@ -114,7 +115,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerStaffRoutes(app);
 
   // Public user auth
-  app.post('/api/auth/signup', signupHandler);
+  app.post('/api/auth/signup', limitPublic('signups'), signupHandler);
   app.post('/api/auth/login', limitAttempts('listener', req => req.body?.email), loginHandler);
   app.post('/api/auth/logout', logoutHandler);
   app.get('/api/auth/me', meHandler);
@@ -1608,7 +1609,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/mixes", async (req, res) => {
+  app.post("/api/mixes", limitPublic('forms'), async (req, res) => {
     try {
       const validatedData = insertMixSubmissionSchema.parse(req.body);
       
@@ -3488,7 +3489,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // =================
 
   // PUBLIC: Submit a playlist
-  app.post('/api/public/playlists', async (req, res) => {
+  app.post('/api/public/playlists', limitPublic('forms'), async (req, res) => {
     try {
       // Validate ONLY user-editable fields - NEVER accept privileged fields from public
       const publicSchema = z.object({
@@ -4003,7 +4004,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // PUBLIC: create a submission with a direct file upload
-  app.post('/api/public/mixes/upload', publicUploads.single('file'), async (req, res) => {
+  app.post('/api/public/mixes/upload', limitPublic('uploads'), publicUploads.single('file'), async (req, res) => {
     try {
       if (!req.file) return res.status(400).json({ error: 'file required' });
 
@@ -4058,7 +4059,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // =================
 
   // PUBLIC: Submit album suggestion
-  app.post('/api/albums/suggest', async (req, res) => {
+  app.post('/api/albums/suggest', limitPublic('forms'), async (req, res) => {
     try {
       const validated = insertAlbumSuggestionSchema.parse(req.body);
       

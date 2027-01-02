@@ -53,7 +53,7 @@ Set these in the host's secret manager. Never commit values. See `.env.example`.
 | `ADMIN_USER`, `ADMIN_PASS` | First admin created on an empty DB | Yes for first boot |
 | `FILES_DIR` | Persistent folder for uploaded audio, artwork and avatars (see §5) | Yes in production |
 | `PORT` | Listen port | No |
-| `TRUST_PROXY` | Number of reverse proxies in front of the app (usually `1`), so sign-in limits see each visitor's own address | Yes behind a proxy |
+| `TRUST_PROXY` | Number of reverse proxies in front of the app (usually `1`), so sign-in and public form limits see each visitor's own address | Yes behind a proxy |
 | `STATION_MODE` | `off` (default), `simulated`, `test` or `live`. See §6 | Yes for radio features |
 | `AZURACAST_BASE_URL`, `AZURACAST_API_KEY`, `AZURACAST_STATION_ID`, `AZURACAST_STATION_SLUG` | Station API | For `test` and `live` |
 | `AZ_STATION_TIMEZONE` | The station's time zone, used to put broadcasts on its timetable. Default `America/Chicago` | If the station is elsewhere |

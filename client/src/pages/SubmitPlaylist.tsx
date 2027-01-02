@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ArrowLeft, CheckCircle, Music2, Sparkles } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, serverMessage } from "@/lib/queryClient";
 import {
   Form,
   FormControl,
@@ -97,7 +97,7 @@ export default function SubmitPlaylist() {
     onError: (error) => {
       toast({
         title: "Submission Failed",
-        description: error instanceof Error ? error.message : "Something went wrong",
+        description: serverMessage(error) || "Something went wrong",
         variant: "destructive",
       });
     },
